@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f8eee5"><title>2027 Becoming Her</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">✿</span><div><b>2027</b><small>BECOMING HER</small></div></div>
+    <div class="profile"><div class="avatar">♡</div><div><b>My Growth Journey</b><small id="sync-label">尚未连接云端</small></div></div>
+    <nav id="nav">
+      <button class="nav-item active" data-page="home"><span>🌍</span> 我的世界</button>
+      <button class="nav-item" data-page="tasks"><span>☑️</span> 每日任务</button>
+      <button class="nav-item" data-page="attributes"><span>💎</span> 人生属性</button>
+      <button class="nav-item" data-page="tree"><span>🌳</span> 我的成长树</button>
+      <button class="nav-item" data-page="wishes"><span>🎁</span> 心愿商店</button>
+      <button class="nav-item" data-page="badges"><span>🏅</span> 成就徽章</button>
+      <button class="nav-item" data-page="calendar"><span>📅</span> 成长日历</button>
+      <button class="nav-item" data-page="goals"><span>✨</span> 年度愿望</button>
+      <button class="nav-item" data-page="reports"><span>📈</span> 成长报告</button>
+      <button class="nav-item" data-page="settings"><span>⚙️</span> 云端设置</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="streak">🔥 <b id="streak">0</b> 天连续成长</div><small>每一点努力，都算数。</small></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><div class="eyebrow">YOUR PERSONAL LIFE GROWTH GAME</div><h1 id="page-title">我的世界</h1></div><div class="top-actions"><span class="date-pill" id="today"></span><button class="user-chip" id="auth-open">♡ <span>登录 / 同步</span></button></div></header>
+    <section id="content"></section>
+    <footer>2027 BECOMING HER <span>·</span> Don't just dream about her. Become her.</footer>
+  </main>
+</div>
+<div class="modal-backdrop" id="auth-modal"><div class="modal"><button class="close" id="auth-close">×</button><div class="eyebrow">YOUR PRIVATE GROWTH SPACE</div><h2>同步你的成长旅程</h2><p class="muted">登录后，你的任务、目标和成长记录会保存到云端。</p><label>电子邮件<input id="email" type="email" placeholder="you@example.com"></label><label>密码<input id="password" type="password" placeholder="至少 6 个字符"></label><div class="modal-actions"><button class="primary" id="sign-in">登录</button><button class="secondary" id="sign-up">创建账号</button></div><p class="tiny" id="auth-message">需要先在云端设置中填入 Supabase 项目资料。</p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="app.js"></script>
+</body></html>
