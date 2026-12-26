@@ -55,3 +55,17 @@
 .vision-cover-adjust .upload-pill{white-space:nowrap}
 .freedive-feature img{object-fit:contain;background:#f1ece4}
 @media(max-width:700px){.vision-cover-adjust{min-width:100%}.vision-toolbar{align-items:flex-start;flex-direction:column;gap:12px}.vision-image-position{gap:8px}}
+
+/* Private account gate */
+.auth-locked .sidebar nav,.auth-locked .sidebar-bottom,.auth-locked footer{display:none!important}
+.auth-locked .profile{opacity:.45}
+.login-gate{max-width:620px;margin:8vh auto;padding:clamp(28px,7vw,64px);border:1px solid var(--line);border-radius:24px;background:var(--paper);box-shadow:var(--shadow);text-align:center}
+.login-gate h2{font-family:Georgia,'Noto Sans SC',serif;font-size:clamp(24px,4vw,38px);line-height:1.4;margin:18px 0}
+.login-gate p{color:var(--muted);font-size:13px;line-height:1.9;margin:0 auto 24px;max-width:430px}
+.vision-image-position,.vision-cover-adjust{display:none!important}
+.vision-settings{grid-column:1/-1}
+.vision-setting-item{display:grid;grid-template-columns:minmax(120px,1fr) auto minmax(120px,1fr) minmax(120px,1fr);gap:12px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.vision-setting-item b{font-size:12px;color:var(--ink)}
+.vision-setting-item label:not(.upload-pill){display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px}
+.vision-setting-item input[type=range]{width:100%;min-width:70px;accent-color:#91aaa8}
+@media(max-width:650px){.vision-setting-item{grid-template-columns:1fr 1fr;gap:9px}.vision-setting-item b{grid-column:1/-1}.vision-setting-item .upload-pill{justify-self:start}}
