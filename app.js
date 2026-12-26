@@ -22,7 +22,7 @@ let data=structuredClone(DEFAULT),page='home',sbClient=null,user=null,cloudReady
 const $=id=>document.getElementById(id);const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayKey=()=>new Date().toISOString().slice(0,10);const fmtDate=()=>new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date());
 function saveLocal(){localStorage.setItem('becoming-her-data',JSON.stringify(data));}
-function syncProfileHeader(){const p=data.profile||{};const avatar=document.querySelector('.profile .avatar');if(avatar){avatar.innerHTML=p.avatarUrl?`<img src="${esc(p.avatarUrl)}" alt="头像">`:'♡';}const name=document.querySelector('.profile b');if(name)name.textContent=p.name||'My Growth Journey';}
+function syncProfileHeader(){const p=data.profile||{};const avatar=document.querySelector('.profile .avatar');if(avatar){if(p.avatarPath){avatar.innerHTML=`<img data-storage-path="${esc(p.avatarPath)}" alt="个人头像">`;}else if(p.avatarUrl){avatar.innerHTML=`<img src="${esc(p.avatarUrl)}" alt="个人头像">`;}else{avatar.textContent='♡';}}const name=document.querySelector('.profile b');if(name)name.textContent=p.name||'My Growth Journey';}
 function updateAuthUI(){const logged=!!user;$('auth-fields').hidden=logged;$('signed-in-panel').hidden=!logged;if(logged){$('signed-in-email').textContent=user.email||'已登录';$('auth-open').innerHTML='☁ <span>已登录 · 账户</span>';}else{$('auth-open').innerHTML='♡ <span>登录 / 同步</span>';}}
 function loadLocal(){try{const v=JSON.parse(localStorage.getItem('becoming-her-data'));if(v)data={...structuredClone(DEFAULT),...v};}catch(e){}}
 function level(){return Math.floor(data.xp/500)+1}function levelProgress(){return data.xp%500/5}
