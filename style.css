@@ -13,3 +13,5 @@
 .planner-day.has-plan{background:#f3eee3}
 .planner-day.selected{background:#e8f0e3;border-color:#9dbb9b}
 @media(max-width:850px){.planner-month-nav{gap:4px}.planner-month-nav button{font-size:10px;padding:7px 9px}.planner-detail .panel-head{align-items:flex-start;gap:8px}.planner-detail input[type=date]{max-width:132px}.planner-detail .add-line{flex-wrap:wrap}.planner-detail .add-line input{flex-basis:100%}.planner-detail .add-line select{flex:1;min-width:0}}
+
+.profile .avatar{overflow:hidden}.profile .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}#auth-fields[hidden],#signed-in-panel[hidden]{display:none!important}
