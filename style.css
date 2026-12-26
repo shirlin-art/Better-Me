@@ -69,3 +69,10 @@
 .vision-setting-item label:not(.upload-pill){display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px}
 .vision-setting-item input[type=range]{width:100%;min-width:70px;accent-color:#91aaa8}
 @media(max-width:650px){.vision-setting-item{grid-template-columns:1fr 1fr;gap:9px}.vision-setting-item b{grid-column:1/-1}.vision-setting-item .upload-pill{justify-self:start}}
+
+.task-delete{margin-left:8px;padding:6px 10px!important;font-size:10px!important;flex:none}
+.task-row{display:flex;align-items:center;gap:10px}
+.task-row .task-name{flex:1;min-width:0}
+.task-row select{max-width:120px}
+.add-line select{min-width:105px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fffdf9;color:var(--ink);font:12px inherit}
+.vision-goal-progress{display:none!important}
