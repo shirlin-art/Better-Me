@@ -415,12 +415,29 @@ function openModal(html){
   document.body.append(el);el.firstChild.focus();return el;
 }
 function authModal(){
-  const m=openModal(`<h2>登录 Better-Me</h2><p class="muted">每个账号都有自己的计划本和年度目标。</p><form id="auth-form"><label>电子邮件<input id="email" type="email" required autocomplete="email"></label><label>密码<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="至少 6 个字符"></label><div class="btns"><button class="primary" value="in">登录</button><button class="secondary" value="up">创建账号</button></div><p class="muted" id="auth-message" role="status"></p></form>`);
+  const m=openModal(`<h2>登录 Better-Me</h2><p class="muted">每个账号都有自己的计划本和年度目标。</p><form id="auth-form"><label>电子邮件<input id="email" type="email" required autocomplete="email"></label><label>密码<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="至少 6 个字符"></label><div class="btns"><button class="primary" value="in">登录</button><button class="secondary" value="up">创建账号</button></div><button type="button" class="text-btn" id="forgot-password">忘记密码？发送重设邮件</button><p class="muted" id="auth-message" role="status"></p></form>`);
+  m.querySelector('#forgot-password').addEventListener('click',async()=>{
+    const email=m.querySelector('#email').value.trim(),msg=m.querySelector('#auth-message');
+    if(!email){msg.textContent='请先输入注册邮箱。';m.querySelector('#email').focus();return;}
+    msg.textContent='正在发送重设邮件…';
+    let result;try{result=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});}catch(error){result={error};}
+    msg.textContent=result.error?'发送失败：'+result.error.message:'如果该邮箱已注册，请检查收件箱及垃圾邮件文件夹。';
+  });
   m.querySelector('form').addEventListener('submit',async e=>{
     e.preventDefault();const up=e.submitter?.value==='up',msg=m.querySelector('#auth-message'),email=m.querySelector('#email').value.trim(),password=m.querySelector('#password').value;
     msg.textContent='请稍候…';let r;
     try{r=up?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email,password});}catch(err){r={error:err};}
     msg.textContent=r.error?r.error.message:up&&!r.data.session?'请查看邮箱，完成验证后再登录。':'登录成功，正在读取资料…';
+  });
+}
+function passwordRecoveryModal(){
+  const m=openModal(`<h2>设置新密码</h2><p class="muted">请输入至少 6 个字符的新密码。</p><form id="recovery-form"><label>新密码<input id="new-password" type="password" required minlength="6" autocomplete="new-password"></label><label>再次输入新密码<input id="confirm-password" type="password" required minlength="6" autocomplete="new-password"></label><button class="primary">更新密码</button><p class="muted" id="recovery-message" role="status"></p></form>`);
+  m.querySelector('form').addEventListener('submit',async e=>{
+    e.preventDefault();const msg=m.querySelector('#recovery-message'),password=m.querySelector('#new-password').value,confirmPassword=m.querySelector('#confirm-password').value;
+    if(password!==confirmPassword){msg.textContent='两次输入的密码不一致。';return;}
+    msg.textContent='正在更新密码…';let result;try{result=await sb.auth.updateUser({password});}catch(error){result={error};}
+    msg.textContent=result.error?'更新失败：'+result.error.message:'密码已更新，可以使用新密码登录。';
+    if(!result.error)setTimeout(()=>m.close(),1800);
   });
 }
 function goalModal(id){
@@ -625,5 +642,5 @@ setInterval(()=>{if(loaded&&data.taskDate!==todayKey())refresh();},30000);
 page=hashPage();
 if(!navigator.onLine&&storedUser())setUser(storedUser());else render();
 // Deferred: Supabase must not be called from inside its own auth callback.
-sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigator.onLine&&event!=='SIGNED_OUT'&&user)return;setUser(session?.user||null);},0));
+sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigator.onLine&&event!=='SIGNED_OUT'&&user)return;setUser(session?.user||null);if(event==='PASSWORD_RECOVERY')passwordRecoveryModal();},0));
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);
