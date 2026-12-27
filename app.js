@@ -1,97 +1,628 @@
-/* 2027 Becoming Her — cloud-ready MVP
-   Configure Supabase URL + anon key in Cloud Settings. */
-const DEFAULT={tasks:[
- {id:1,name:'主动联系 / 拜访一位 Surgeon',category:'事业力',xp:20,done:false},
- {id:2,name:'推进一个产品研发或销售行动',category:'事业力',xp:15,done:false},
- {id:3,name:'英文练习 15 分钟',category:'成长力',xp:10,done:false},
- {id:4,name:'运动 30 分钟',category:'健康力',xp:15,done:false},
- {id:5,name:'记录今天的一件小进步',category:'幸福力',xp:5,done:false}
-],goals:[
- {id:1,name:'实现 RM100,000 年度额外收入',detail:'姜枣膏、姜汁、桂花糖蜜等业务',progress:0},
- {id:2,name:'更自信地用英文表达',detail:'日常沟通、客户交流与公开表达',progress:0},
- {id:3,name:'每周运动 4 次',detail:'力量训练、跑步、爬山与球类运动',progress:0},
- {id:4,name:'打造真实、有魅力的个人IP',detail:'分享生活、运动与成长',progress:0},
- {id:5,name:'筹备一场喜欢的婚礼',detail:'把浪漫与预算都照顾好',progress:0},
- {id:6,name:'和家人、朋友及忆思去旅行',detail:'把想去的地方慢慢走成回忆',progress:0},
- {id:7,name:'成为更自信、更有影响力的 Spine Implant Sales Professional',type:'事业',detail:'主动建立 Surgeon 关系、提升产品专业知识、增加客户信任，并持续创造销售成果。',nextAction:'本周主动联系或拜访一位 Spine Surgeon',progress:0}
-],wishes:[{id:1,name:'一趟想去的旅行',cost:1000,icon:'✈️'},{id:2,name:'一件喜欢很久的礼物',cost:500,icon:'🎀'},{id:3,name:'一堂潜水体验课',cost:300,icon:'🌊'}],visionCards:[{id:1,title:'Confident & capable',detail:'敢于主动接触 Surgeon，自信表达',image:''},{id:2,title:'RM100K extra income',detail:'发展姜枣膏、姜汁与桂花糖蜜',image:''},{id:3,title:'Strong, healthy body',detail:'每周运动 4 次：力量、跑步、hiking',image:''},{id:4,title:'Love & wedding',detail:'和爱的人一起筹备喜欢的婚礼',image:''},{id:5,title:'Travel & adventure',detail:'家人旅行、潜水、登山，带忆思旅行',image:''},{id:6,title:'Personal brand & AI',detail:'建立真实个人IP，持续学习AI',image:''}],planner:{},xp:0,coins:0,streak:0,history:{},attributes:{'事业力':0,'财务力':0,'健康力':0,'成长力':0,'幸福力':0,'社交力':0},profile:{name:'My Growth Journey',avatarUrl:''},redeemed:[]};
-// Public browser configuration: safe to ship with the static GitHub Pages app.
-// The publishable key is intended for client-side use; database access is protected by RLS.
+/* Better-Me: static app, one JSON payload per signed-in user in Supabase. */
+
+// Public browser configuration: the publishable key is meant for client-side use; RLS protects the data.
 const SUPABASE_URL='https://opkwgrwpgrjawukmwmoh.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_NAnK8seGaN70eMoP1tMeBw_Pl4RoAQ6';
-let data=structuredClone(DEFAULT),page='home',sbClient=null,user=null,cloudReady=false,authChecked=false;
-const $=id=>document.getElementById(id);const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const dateKey=(d=new Date())=>{const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return y+'-'+m+'-'+day};const monthKey=(d=new Date())=>dateKey(d).slice(0,7);const todayKey=()=>dateKey();const fmtDate=()=>new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date());
-function saveLocal(){localStorage.setItem('becoming-her-data',JSON.stringify(data));}
-function avatarCropStyle(){const p=data.profile||{},z=(p.avatarZoom||100)/100,x=p.avatarX??50,y=p.avatarY??50,tx=(50-x)*(z-1)*0.5,ty=(50-y)*(z-1)*0.5;return 'transform:translate('+tx+'%,'+ty+'%) scale('+z+');'}function applyAvatarCrop(){const style=avatarCropStyle();document.querySelectorAll('.profile .avatar img,#profile-preview img').forEach(img=>img.style.cssText=style)}function syncProfileHeader(){const p=data.profile||{};const avatar=document.querySelector('.profile .avatar');if(avatar){if(p.avatarPath){avatar.innerHTML=`<img data-storage-path="${esc(p.avatarPath)}" alt="个人头像">`;}else if(p.avatarUrl){avatar.innerHTML=`<img src="${esc(p.avatarUrl)}" alt="个人头像">`;}else{avatar.textContent='♡';}}const name=document.querySelector('.profile b');if(name)name.textContent=p.name||'My Growth Journey';applyAvatarCrop();}
-function updateAuthUI(){const logged=!!user;$('auth-fields').hidden=logged;$('signed-in-panel').hidden=!logged;if(logged){$('signed-in-email').textContent=user.email||'已登录';$('auth-open').innerHTML='☁ <span>已登录 · 账户</span>';}else{$('auth-open').innerHTML='♡ <span>登录 / 同步</span>';}}
-function ensureCareerGoal(){if(!Array.isArray(data.goals))data.goals=[];if(!data.goals.some(g=>Number(g.id)===7)){data.goals.push(structuredClone(DEFAULT.goals.find(g=>g.id===7)));return true;}return false;}
-function loadLocal(){try{const v=JSON.parse(localStorage.getItem('becoming-her-data'));if(v)data={...structuredClone(DEFAULT),...v};}catch(e){}ensureCareerGoal();}
-function level(){return Math.floor(data.xp/500)+1}function levelProgress(){return data.xp%500/5}
-async function cloudSave(){saveLocal();if(!sbClient||!user)return;const {error}=await sbClient.from('growth_profiles').upsert({user_id:user.id,payload:data,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error){$('sync-label').textContent='云端保存失败';console.error(error)}else $('sync-label').textContent='☁ 已同步';}
-async function cloudLoad(){if(!sbClient||!user)return;const {data:row,error}=await sbClient.from('growth_profiles').select('payload').eq('user_id',user.id).maybeSingle();if(error){$('sync-label').textContent='读取失败';return}if(row?.payload)data={...structuredClone(DEFAULT),...row.payload};else await cloudSave();if(ensureCareerGoal())await cloudSave();$('sync-label').textContent='☁ 已同步';render();}
-function go(p){page=p;document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===p));render()}
-document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
-function header(title){$('page-title').textContent=title}
-function stat(icon,label,value){return `<div class="stat"><div class="stat-icon">${icon}</div><div><small>${label}</small><strong>${value}</strong></div></div>`}
-function taskRows(){return data.tasks.map(t=>{const goal=data.goals.find(g=>g.id===Number(t.goalId));return `<div class="task-row ${t.done?'done':''}"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}><span class="task-name">${esc(t.name)}${goal?`<small class="task-goal-link">↳ 推进：${esc(goal.name)} · ${Number(t.goalContribution)||0}%</small>`:''}</span><span class="tag">${esc(t.category||'成长力')} · +${t.xp} XP</span><button class="secondary task-delete" data-delete-task="${t.id}" type="button">删除</button></div>`}).join('')}
-function attrCards(){return Object.entries(data.attributes).map(([k,v])=>`<div class="attr"><div class="attr-top"><span>${k}</span><b>${Math.min(100,v)}</b></div><div class="progress"><span style="width:${Math.min(100,v)}%"></span></div></div>`).join('')}
-function goalRows(){return data.goals.map(g=>`<div class="goal-row"><div class="wish-icon">${g.progress===100?'🌟':'✨'}</div><div style="flex:1"><strong>${esc(g.name)}</strong><small class="goal-category">${esc(g.type||'个人成长')}</small><small>${esc(g.detail||'')}</small>${g.nextAction?`<small>下一步：${esc(g.nextAction)}</small>`:''}<div class="progress" style="margin-top:8px"><span style="width:${g.progress}%"></span></div></div><b>${g.progress}%</b><button class="secondary" data-goal-edit="${g.id}">编辑</button></div>`).join('')}
-function goalRowsForOne(g){return `<div class="goal-row"><div class="wish-icon">${g.progress===100?'🌟':'✨'}</div><div style="flex:1;min-width:0"><strong>${esc(g.name)}</strong><small>${esc(g.detail||'尚未添加说明')}</small>${g.nextAction?`<small>下一步：${esc(g.nextAction)}</small>`:''}<div class="progress" style="margin-top:8px"><span style="width:${g.progress}%"></span></div></div><b>${g.progress}%</b><button class="secondary" data-goal-edit="${g.id}">编辑</button></div>`}
-function openGoalEditor(id){const g=data.goals.find(x=>x.id===id);if(!g)return;const overlay=document.createElement('div');overlay.className='modal-backdrop show';overlay.innerHTML=`<div class="modal goal-editor"><button class="close" type="button" data-close>×</button><div class="eyebrow">2027 BECOMING HER</div><h2>编辑年度愿望</h2><label>愿望名称<input id="edit-goal-name" value="${esc(g.name)}" maxlength="100"></label><label>愿望分类<select id="edit-goal-type">${['事业','财务','健康','成长','爱情与家庭','旅行与体验','个人品牌'].map(x=>`<option ${((g.type||'个人成长')===x)?'selected':''}>${x}</option>`).join('')}</select></label><label>愿望说明<textarea id="edit-goal-detail" class="field-input" style="width:100%;min-height:82px;resize:vertical">${esc(g.detail||'')}</textarea></label><label>下一步行动<input id="edit-goal-next" value="${esc(g.nextAction||'')}" maxlength="160" placeholder="例如：完成第一轮产品测试"></label><label>目前完成进度 <strong id="goal-progress-value">${g.progress}%</strong><input id="edit-goal-progress" type="range" min="0" max="100" step="5" value="${g.progress}" style="width:100%;accent-color:#7898a9"></label><div class="progress"><span id="goal-editor-bar" style="width:${g.progress}%"></span></div><div class="modal-actions"><button class="secondary" type="button" data-delete>删除愿望</button><button class="secondary" type="button" data-close>取消</button><button class="primary" type="button" data-save>保存愿望</button></div><button class="primary" type="button" data-complete style="width:100%;margin-top:10px">${g.progress===100?'已实现 ✓':'标记为已实现'}</button></div>`;document.body.appendChild(overlay);const range=overlay.querySelector('#edit-goal-progress'),value=overlay.querySelector('#goal-progress-value'),bar=overlay.querySelector('#goal-editor-bar');range.addEventListener('input',()=>{value.textContent=range.value+'%';bar.style.width=range.value+'%'});const close=()=>overlay.remove();overlay.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',close));overlay.addEventListener('click',e=>{if(e.target===overlay)close()});overlay.querySelector('[data-save]').addEventListener('click',()=>{const name=overlay.querySelector('#edit-goal-name').value.trim();if(!name){overlay.querySelector('#edit-goal-name').focus();return}g.name=name;g.type=overlay.querySelector('#edit-goal-type').value;g.detail=overlay.querySelector('#edit-goal-detail').value.trim();g.nextAction=overlay.querySelector('#edit-goal-next').value.trim();g.progress=+range.value;cloudSave();close();render()});overlay.querySelector('[data-complete]').addEventListener('click',()=>{g.progress=100;cloudSave();close();render()});overlay.querySelector('[data-delete]').addEventListener('click',()=>{if(confirm('确定删除这个年度愿望吗？')){data.goals=data.goals.filter(x=>x.id!==id);cloudSave();close();render()}})}
-function visionPage(){header('我的远景板 · Vision Board');const p=data.profile||{};const goalIds=[2,1,3,5,6,4];const imageFiles=['vision-career.jpg','vision-financial.jpg','vision-health.jpg','vision-wedding.jpg','vision-travel.jpg','vision-personal-brand.jpg'];const cards=[{en:'CAREER & CONFIDENCE',cn:'事业与自信',detail:'继续做好 Spine Implant Rep。更主动地拜访 Spine Surgeons，自信沟通、跟进病例，也敢于表达自己的专业价值。',tag:'BRAVE IN MY CAREER'},{en:'FINANCIAL FREEDOM',cn:'财务与 RM100K',detail:'把健康食品小事业一步步做起来，发展姜枣膏、姜汁与桂花糖蜜，朝 RM100,000 年度额外收入目标前进。',tag:'BUILD MY OWN INCOME'},{en:'STRONG & HEALTHY',cn:'健康与力量',detail:'每周运动 4 次。练出有力量的身体，持续力量训练、跑步、爬山与球类运动。',tag:'STRONG BODY, CALM MIND'},{en:'LOVE & WEDDING',cn:'爱情与婚礼',detail:'和爱的人一起筹备一场真正喜欢的婚礼。以 KL 为主要计划，也为槟城保留合适的空间。',tag:'A LOVE-FILLED LIFE'},{en:'TRAVEL & ADVENTURE',cn:'旅行与冒险',detail:'和家人、伴侣一起旅行，探索台湾与中国；完成潜水与自由潜水学习，继续登山，也带忆思一起创造回忆。',tag:'COLLECT MOMENTS'},{en:'PERSONAL BRAND & AI',cn:'个人品牌与 AI',detail:'建立真实、有温度的个人 IP，持续练习英文与表达，学习 AI，并把技能转化为实际收入。',tag:'CREATE & KEEP LEARNING'}];return `
-<section class="vision-cover"><div class="vision-cover-copy"><div class="eyebrow">2027 · THE LIFE I AM BUILDING</div><p class="vision-kicker">A softer life. A stronger me.</p><h2>Don't just dream about her.<br><em>Become her.</em></h2><p>我想要的，不只是一个漂亮的未来，而是事业有底气、身体有力量、关系有温度，也有能力创造自己喜欢的生活。</p><div class="vision-signature">MY 2027 · BECOMING HER</div></div><div class="vision-cover-photo"><img ${p.coverPath?'data-storage-path="'+esc(p.coverPath)+'"':'src="/Better-Me/vision-cover.jpg"'} alt="2027 Becoming Her 愿景封面" style="object-position:${p.coverX??50}% ${p.coverY??50}%"></div></section>
-<div class="vision-toolbar"><div><div class="eyebrow">SIX PARTS OF MY DREAM LIFE</div><h3>我想认真过的六种人生</h3><p class="muted">这里放的是你想成为的生活画面，不显示进度；具体目标与完成情况请到「年度愿望」查看。</p></div><div class="vision-cover-adjust"><label>封面左右 <input type="range" id="cover-x" min="0" max="100" value="${p.coverX??50}"></label><label>封面上下 <input type="range" id="cover-y" min="0" max="100" value="${p.coverY??50}"></label><label class="upload-pill">＋ 上传封面照片<input type="file" id="vision-cover-upload" accept="image/*" hidden></label></div></div>
-<div class="vision-grid editorial-grid">${cards.map((v,i)=>{const saved=data.visionCards.find(x=>x.id===i+1)||{};const goal=data.goals.find(g=>g.id===goalIds[i]);return '<article class="vision-card editorial-card">'+(saved.imagePath?'<img data-storage-path="'+esc(saved.imagePath)+'" alt="'+esc(v.cn)+'" style="object-position:'+(saved.imageX??50)+'% '+(saved.imageY??50)+'%">':'<img src="./'+imageFiles[i]+'" alt="'+esc(v.cn)+'" style="object-position:'+(saved.imageX??50)+'% '+(saved.imageY??50)+'%">')+'<div class="vision-image-position"><label>左右 <input type="range" min="0" max="100" value="'+(saved.imageX??50)+'" data-vision-x="'+(saved.id||i+1)+'"></label><label>上下 <input type="range" min="0" max="100" value="'+(saved.imageY??50)+'" data-vision-y="'+(saved.id||i+1)+'"></label></div><div class="vision-card-copy"><small>VISION 0'+(i+1)+' · '+v.en+'</small><h3>'+v.cn+'</h3><p>'+v.detail+'</p>'+'<div class="vision-card-actions"><label class="text-upload">更换照片<input type="file" accept="image/*" data-vision-upload="'+(saved.id||i+1)+'" hidden></label><button class="text-upload" data-edit-vision="'+(saved.id||i+1)+'">编辑文字</button>'+(goal?'<button class="text-upload" data-vision-goal="'+goal.id+'">查看目标 ↗</button>':'')+'</div></div></article>'}).join('')}</div><section class="freedive-feature"><img src="/Better-Me/vision-freediving.jpg" alt="自由潜水愿景"><div><small>EXTRA DREAM · FREEDIVING</small><h3>在海里自由呼吸</h3><p>完成自由潜水学习，感受海洋、安静与自由。一步一步，安全地探索更大的世界。</p></div></section><div class="vision-note">这些愿景不是拿来比较的清单，而是提醒自己：我正在一步一步建立这样的生活。</div>`;}
-function plannerPage(){
-const chosen=window.plannerDate||todayKey();
-const parsed=new Date(chosen+'T12:00:00');
-if(!window.plannerMonth)window.plannerMonth=new Date(parsed.getFullYear(),parsed.getMonth(),1);
-const month=new Date(window.plannerMonth.getFullYear(),window.plannerMonth.getMonth(),1);
-const y=month.getFullYear(),m=month.getMonth(),first=month.getDay(),days=new Date(y,m+1,0).getDate();
-const ym=y+'-'+String(m+1).padStart(2,'0');
-let out='<div class="panel"><div class="panel-head"><div><h3>'+y+'年 '+(m+1)+'月 Planner</h3><small>把年度愿望拆成每天可以完成的小行动</small></div><div class="planner-month-nav"><button class="secondary" id="planner-prev">‹ 上月</button><button class="secondary" id="planner-today">今天</button><button class="secondary" id="planner-next">下月 ›</button></div></div><div class="calendar planner-calendar">';
-['日','一','二','三','四','五','六'].forEach(x=>out+='<div class="day weekday">'+x+'</div>');
-for(let i=0;i<first;i++)out+='<div></div>';
-for(let d=1;d<=days;d++){const k=ym+'-'+String(d).padStart(2,'0'),items=data.planner[k]||[],done=items.filter(x=>x.done).length;out+='<button class="day planner-day '+(k===chosen?'selected ':'')+(items.length?'has-plan ':'')+'" data-date="'+k+'"><b>'+d+'</b><small>'+(items.length?items.length+' 项 · '+done+' 完成':'')+'</small></button>';}
-const items=data.planner[chosen]||[];
-out+='</div><div class="planner-detail"><div class="panel-head"><div><h3>'+chosen+' · 当日安排</h3><small>'+items.filter(x=>x.done).length+'/'+items.length+' 项完成</small></div><input id="planner-date" type="date" value="'+chosen+'"></div>';
-out+=items.length?items.map((x,i)=>'<div class="planner-item"><label class="planner-check"><input type="checkbox" data-plan-toggle="'+i+'" '+(x.done?'checked':'')+'> <span class="'+(x.done?'plan-done':'')+'">'+esc(x.text)+'</span></label><small>'+esc(x.type||'计划')+'</small>'+(x.goalId?'<small>愿望：'+esc((data.goals.find(g=>g.id===x.goalId)||{}).name||'已删除愿望')+'</small>':'')+'<button class="secondary" data-del-plan="'+i+'">删除</button></div>').join(''):'<p class="muted">这一天还没有安排。添加一件小事，开始把愿望变成行动。</p>';
-out+='<div class="add-line"><input id="planner-text" placeholder="例如：力量训练 / Surgeon 拜访 / 英文练习"><select id="planner-type"><option>计划</option><option>工作</option><option>运动</option><option>学习</option><option>生活</option></select><select id="planner-goal"><option value="">关联年度愿望（可选）</option>'+data.goals.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('')+'</select><button class="primary" id="add-plan">＋ 添加</button></div></div></div>';
-return out;
+const MEDIA_BUCKET='becoming-her-media';
+
+/* ---------- Constants ---------- */
+const ATTRS=['事业力','财务力','健康力','成长力','幸福力','社交力'];
+const GOAL_TYPES=['事业','财务','健康','成长','爱情与家庭','旅行与体验','个人品牌','个人成长'];
+const PLAN_TYPES=['计划','工作','运动','学习','生活'];
+const THEMES={cream:['奶油','#f7f0e8','#54755f'],ocean:['海盐','#edf3f5','#3f6f86'],rose:['玫瑰','#faeeed','#a5566a'],lavender:['薰衣草','#f2eff8','#6b5c99']};
+const TYPE_COLORS=['#5b8a72','#4f7ea3','#cf7a5c','#8a6fb0','#c29a3a','#b85f7f','#4d9a9a','#8b7a68'];
+const PAGES={
+  home:['我的世界','home'],tasks:['每日任务','check'],calendar:['成长日历','calendar'],goals:['年度目标','target'],
+  vision:['我的远景板','image'],reports:['成长报告','chart'],attributes:['人生属性','gem'],tree:['我的成长树','tree'],
+  wishes:['心愿商店','gift'],badges:['成就徽章','medal'],settings:['个人设置','settings']
+};
+const TABS=['home','tasks','calendar','goals'];
+const ICONS={
+  home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  check:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/>',
+  calendar:'<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 6-5 3 3 3-3 5 4"/>',
+  chart:'<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>',
+  gem:'<path d="M7 4h10l4 6-9 11L3 10z"/><path d="M3 10h18M12 21 8 10l2-6M12 21l4-11-2-6"/>',
+  tree:'<path d="M12 21v-9M12 15l-3-2"/><path d="M12 3a5 5 0 0 1 5 5 4 4 0 0 1-1 8H8a4 4 0 0 1-1-8 5 5 0 0 1 5-5z"/>',
+  gift:'<rect x="4" y="9" width="16" height="12" rx="2"/><path d="M4 13h16M12 9v12M12 9C9 9 7 8 7 6s4-3 5 3c1-6 5-5 5-3s-2 3-5 3z"/>',
+  medal:'<circle cx="12" cy="15" r="6"/><path d="M8 10 5 3h5l2 5 2-5h5l-3 7"/>',
+  settings:'<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  download:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  left:'<path d="m14 6-6 6 6 6"/>',right:'<path d="m10 6 6 6-6 6"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'
+};
+
+/* ---------- Helpers ---------- */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const pad=n=>String(n).padStart(2,'0');
+const dateKey=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const todayKey=()=>dateKey(),monthKey=()=>todayKey().slice(0,7);
+const parseKey=k=>new Date(k+'T12:00:00');
+const addDays=(k,n)=>{const d=parseKey(k);d.setDate(d.getDate()+n);return dateKey(d);};
+const fmtDate=k=>new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(parseKey(k));
+const num=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const same=(a,b)=>Number(a)===Number(b);
+const option=(v,label,sel)=>`<option value="${esc(v)}" ${sel?'selected':''}>${esc(label)}</option>`;
+const bar=p=>`<div class="progress"><span style="width:${clamp(p,0,100)}%"></span></div>`;
+// Strictly increasing, so two items added in the same millisecond never share an id.
+let lastId=0;const newId=()=>lastId=Math.max(Date.now(),lastId+1);
+let toastTimer;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3200);}
+
+/* ---------- Data model ---------- */
+const emptyData=()=>({tasks:[],goals:[],wishes:[],visionCards:[],planner:{},completionLog:[],missedLog:{},reflections:{},history:{},redeemed:[],
+  xp:0,coins:0,streak:0,attributes:Object.fromEntries(ATTRS.map(a=>[a,0])),profile:{name:''},settings:null});
+
+const defaultSettings=()=>{const d=new Date();return {year:d.getFullYear()+(d.getMonth()>=10?1:0),title:'BETTER ME',motto:'今天比昨天前进一点，就已经在成长了。',theme:'cream',weekStart:0,goalTypes:[...GOAL_TYPES],planTypes:[...PLAN_TYPES],onboarded:false};};
+
+function newUserData(){
+  const d=emptyData();
+  d.settings=defaultSettings();
+  d.tasks=[['运动 30 分钟','健康力',15],['阅读或学习 15 分钟','成长力',10],['记录今天的一件小进步','幸福力',5]].map(([name,category,xp],i)=>({id:i+1,name,category,xp,done:false,repeat:'daily'}));
+  d.wishes=[{id:1,name:'一趟想去的旅行',cost:1000,icon:'✈️'},{id:2,name:'一件喜欢很久的礼物',cost:500,icon:'🎀'}];
+  d.visionCards=[['事业','我想成为怎样的专业人士？'],['健康','我想拥有怎样的身体和精力？'],['关系','我想和谁一起创造回忆？'],['体验','我想去哪里，学会什么？']].map(([title,detail],i)=>({id:i+1,title,detail}));
+  return d;
 }
-function weeklySnapshot(){
-const log=Array.isArray(data.completionLog)?data.completionLog:[];
-const start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()-6);
-const days=Array.from({length:7},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);const key=dateKey(d);return {key,label:(d.getMonth()+1)+'/'+d.getDate(),count:log.filter(x=>x.date===key).length}});
-const recent=log.filter(x=>x.date>=days[0].key&&x.date<=days[6].key);
-const counts=['事业力','财务力','健康力','成长力','幸福力','社交力'].map(name=>({name,count:recent.filter(x=>x.category===name).length})).sort((a,b)=>b.count-a.count);
-const goalCounts={};recent.forEach(x=>{if(x.goalId)goalCounts[x.goalId]=(goalCounts[x.goalId]||0)+1});
-const untouched=(data.goals||[]).filter(g=>Number(g.progress||0)<100&&!goalCounts[g.id]);
-const best=counts[0]&&counts[0].count?counts[0]:null;
-const linkedCount=recent.filter(x=>x.goalId).length;const advice=!recent.length?'先从一件小事开始。完成任务就会累积对应的人生属性，不必每件事都关联年度愿望。':linkedCount?'本周有 '+linkedCount+' 项行动明确关联到年度愿望。其他行动也同样有价值，会累积对应的人生属性。':best?'本周你最投入「'+best.name+'」，这些行动已经累积为你的 '+best.name+'。若某项行动确实推进某个年度愿望，再手动关联即可。':'每一项行动都有价值。只有真正推进某个年度愿望时，才需要手动关联。';
-return {days,recent,counts,untouched,best,advice,active:counts.filter(x=>x.count>0).length}
+
+// Accounts from before planners were customisable. The board's text used to live in the code; move it into the account.
+const LEGACY_CARDS=[
+  ['事业与自信','继续做好 Spine Implant Rep。更主动地拜访 Spine Surgeons，自信沟通、跟进病例，也敢于表达自己的专业价值。','vision-career.jpg',2,'Confident & capable','敢于主动接触 Surgeon，自信表达'],
+  ['财务与 RM100K','把健康食品小事业一步步做起来，发展姜枣膏、姜汁与桂花糖蜜，朝 RM100,000 年度额外收入目标前进。','vision-financial.jpg',1,'RM100K extra income','发展姜枣膏、姜汁与桂花糖蜜'],
+  ['健康与力量','每周运动 4 次。练出有力量的身体，持续力量训练、跑步、爬山与球类运动。','vision-health.jpg',3,'Strong, healthy body','每周运动 4 次：力量、跑步、hiking'],
+  ['爱情与婚礼','和爱的人一起筹备一场真正喜欢的婚礼。以 KL 为主要计划，也为槟城保留合适的空间。','vision-wedding.jpg',5,'Love & wedding','和爱的人一起筹备喜欢的婚礼'],
+  ['旅行与冒险','和家人、伴侣一起旅行，探索台湾与中国；完成潜水与自由潜水学习，继续登山，也带忆思一起创造回忆。','vision-travel.jpg',6,'Travel & adventure','家人旅行、潜水、登山，带忆思旅行'],
+  ['个人品牌与 AI','建立真实、有温度的个人 IP，持续练习英文与表达，学习 AI，并把技能转化为实际收入。','vision-personal-brand.jpg',4,'Personal brand & AI','建立真实个人IP，持续学习AI']
+];
+function upgradeLegacy(d){
+  d.settings={...defaultSettings(),year:2027,title:'BECOMING HER',motto:"Don't just dream about her. Become her.",onboarded:true};
+  const old=Array.isArray(d.visionCards)?d.visionCards:[];
+  d.visionCards=LEGACY_CARDS.map(([title,detail,img,goalId,oldTitle,oldDetail],i)=>{
+    const c=old.find(x=>same(x.id,i+1))||{};
+    return {...c,id:i+1,img,goalId,title:c.title&&c.title!==oldTitle?c.title:title,detail:c.detail&&c.detail!==oldDetail?c.detail:detail};
+  });
+  d.visionCards.push({id:7,title:'在海里自由呼吸',detail:'完成自由潜水学习，感受海洋、安静与自由。一步一步，安全地探索更大的世界。',img:'vision-freediving.jpg'});
+  d.profile={...d.profile,coverImg:'vision-cover.jpg'};
 }
-function weeklyInsightMarkup(){const w=weeklySnapshot();const pending=w.untouched.slice(0,2).map(g=>'<div class="insight-goal-row"><b>'+esc(g.name)+'</b><small>'+esc(g.nextAction||'安排一个最小的下一步')+'</small></div>').join('');return '<section class="panel weekly-insight"><div class="panel-head"><div><div class="eyebrow">A GENTLE CHECK-IN</div><h3>本周成长洞察</h3></div><small>最近 7 天</small></div><div class="insight-metrics"><div><strong>'+w.recent.length+'</strong><small>完成行动</small></div><div><strong>'+w.active+'/6</strong><small>活跃领域</small></div><div><strong>'+w.untouched.length+'</strong><small>尚未记录行动的愿望</small></div></div><div class="insight-note"><b>'+(w.recent.length?'✨ 本周观察':'🌱 从今天开始')+'</b><p>'+esc(w.advice)+'</p></div>'+(pending?'<div class="insight-goals">'+pending+'</div>':'')+'</section>'}
-function render(){if(!user){document.body.classList.add('auth-locked');header('欢迎回来');$('content').innerHTML='<section class="login-gate"><div class="eyebrow">YOUR PRIVATE GROWTH SPACE</div><h2>这是属于你的 2027 Becoming Her。</h2><p>登录后，才能查看你的愿景照片、年度目标和个人成长记录。</p><button class="primary" id="gate-login">登录 / 创建账号</button></section>';$('gate-login')?.addEventListener('click',()=>$('auth-modal').classList.add('show'));$('auth-modal').classList.add('show');$('today').textContent=fmtDate();return;}document.body.classList.remove('auth-locked');const done=data.tasks.filter(t=>t.done).length;const total=data.tasks.length;const pct=total?Math.round(done/total*100):0;let html='';
-if(page==='home'){header('我的世界');html=`<div class="grid stats">${stat('⭐','成长等级',`Lv.${level()}`)}${stat('💜','累计经验',data.xp)}${stat('🪙','我的金币',data.coins)}${stat('🔥','连续成长',data.streak+' 天')}</div><div class="grid dashboard"><div><div class="panel"><div class="panel-head"><h3>🌳 我的成长树</h3><small>每一次行动，都让它更茂盛</small></div><div class="tree-scene"><div class="tree-art">${data.xp>1500?'🌳':data.xp>500?'🌲':'🌱'}</div><div class="tree-caption">Lv.${level()} · 距离下一级还差 ${500-data.xp%500} XP</div></div><div class="progress" style="margin-top:12px"><span style="width:${levelProgress()}%"></span></div></div><div class="panel"><div class="panel-head"><h3>☑️ 今日任务</h3><small>${done}/${total} 已完成 · ${pct}%</small></div><div class="quick-list">${taskRows()}</div><div class="add-line"><input id="new-task-home" placeholder="添加一个今天想完成的小任务"><select id="new-task-home-type"><option>成长力</option><option>事业力</option><option>财务力</option><option>健康力</option><option>幸福力</option><option>社交力</option></select><select id="new-task-home-goal"><option value="">关联年度愿望（可选）</option>${data.goals.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select><select id="new-task-home-contribution" title="完成后增加的目标进度"><option value="0" selected>只记录行动 · +0%</option><option value="1">日常推进 · +1%</option><option value="2">明显进展 · +2%</option><option value="5">重要里程碑 · +5%</option></select><button class="primary" id="add-task-home">＋ 添加</button></div></div></div><div><div class="panel"><div class="panel-head"><h3>💎 人生属性</h3><small>行动累积出来的能力</small></div><div class="attr-grid">${attrCards()}</div></div><div class="panel"><div class="panel-head"><h3>✨ 年度愿望</h3><small>一步一步靠近</small></div>${goalRows().slice(0,3)}</div><div class="panel"><div class="panel-head"><h3>💌 给今天的自己</h3></div><p class="muted">不用一下子变成理想中的自己。今天比昨天勇敢一点，就已经在成长了。</p></div></div></div>${weeklyInsightMarkup()}`;
-}else if(page==='tasks'){header('每日任务');html=`<div class="panel"><div class="panel-head"><h3>今天，做一点点就很好</h3><small>${fmtDate()}</small></div><p class="muted">完成任务可获得 XP 与金币。关联年度愿望后，只有真正完成的行动才会推进进度；日常拜访、练习可选 +1%，重要里程碑再选 +2% 或 +5%。</p><div class="quick-list">${taskRows()}</div><div class="add-line"><input id="new-task" placeholder="例如：拜访一位 Spine Surgeon / 跟进病例"><select id="new-task-type"><option>事业力</option><option>财务力</option><option>健康力</option><option>成长力</option><option>幸福力</option><option>社交力</option></select><select id="new-task-goal"><option value="">关联年度愿望（可选）</option>${data.goals.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select><select id="new-task-contribution" title="完成后增加的目标进度"><option value="0" selected>只记录行动 · +0%</option><option value="1">日常推进 · +1%</option><option value="2">明显进展 · +2%</option><option value="5">重要里程碑 · +5%</option></select><button class="primary" id="add-task">＋ 添加任务</button></div></div>`;
-}else if(page==='attributes'){header('人生属性');html=`<div class="panel"><h3>六大人生属性</h3><p class="muted">属性分数会根据你完成的任务逐步累积。它不是对你的评价，而是成长记录。</p><div class="attr-grid">${attrCards()}</div><div class="notice">事业力：主动拜访、客户跟进、产品行动。财务力：收入与理财行动。健康力：运动与休息。成长力：英文、AI与学习。幸福力：自我照顾、关系与生活体验。社交力：主动沟通、建立连接。</div></div>`;
-}else if(page==='tree'){header('我的成长树');html=`<div class="panel"><div class="tree-scene" style="height:360px"><div class="tree-art" style="font-size:180px">${data.xp>1500?'🌳':data.xp>500?'🌲':'🌱'}</div><div class="tree-caption">你的树会随着真实行动慢慢长大</div></div><h3 style="margin-top:18px">成长阶段：${data.xp<100?'一颗种子':data.xp<500?'萌芽期':data.xp<1200?'小树苗':data.xp<2500?'茁壮成长':'繁盛结果'}</h3><div class="progress"><span style="width:${levelProgress()}%"></span></div><p class="muted">累计经验值 ${data.xp} XP · Lv.${level()}</p></div>`;
-}else if(page==='wishes'){header('心愿商店');html=`<div class="panel"><div class="panel-head"><h3>把努力兑换成喜欢的生活</h3><span class="tag">🪙 ${data.coins} 金币</span></div><p class="muted">金币是游戏内的奖励积分，不代表真实货币。</p>${data.wishes.map(w=>`<div class="wish-row"><span class="wish-icon">${w.icon||'🎁'}</span><div><strong>${esc(w.name)}</strong><small>${w.cost} 金币</small></div><button class="secondary" data-redeem="${w.id}">兑换</button></div>`).join('')}<div class="add-line"><input id="wish-name" placeholder="添加一个想奖励自己的心愿"><input id="wish-cost" type="number" min="1" placeholder="金币" style="max-width:90px"><button class="primary" id="add-wish">＋</button></div><h3 style="margin-top:20px">最近兑换</h3><div class="muted">${data.redeemed.length?data.redeemed.slice(-5).reverse().map(x=>`${esc(x.name)} · ${x.cost} 金币`).join('<br>'):'还没有兑换记录，慢慢来。'}</div></div>`;
-}else if(page==='badges'){header('成就徽章');const badges=[['🌱','初次启程','完成第一项任务',data.xp>0],['🔥','连续行动','连续成长 7 天',data.streak>=7],['💬','勇敢开口','主动联系 5 位客户',false],['🏃','身体行动派','完成 20 次运动',false],['📚','持续学习','完成 30 次英文练习',false],['🌳','茁壮成长','累计获得 1,000 XP',data.xp>=1000],['💰','财富播种者','完成第一个产品销售目标',false],['✨','Becoming Her','完成 100 项任务',data.history&&Object.values(data.history).reduce((a,b)=>a+b,0)>=100]];html=`<div class="grid badge-grid">${badges.map(b=>`<div class="panel badge-card"><div class="medal">${b[3]?b[0]:'🔒'}</div><b>${b[1]}</b><small>${b[3]?'已解锁':b[2]}</small></div>`).join('')}</div>`;
-}else if(page==='calendar'){html=plannerPage();
-}else if(page==='goals'){header('年度愿望');const totalGoals=data.goals.length,doneGoals=data.goals.filter(g=>g.progress===100).length,avgProgress=totalGoals?Math.round(data.goals.reduce((sum,g)=>sum+(Number(g.progress)||0),0)/totalGoals):0;const goalTypes=['事业','财务','健康','成长','爱情与家庭','旅行与体验','个人品牌','个人成长'];const goalGroups=goalTypes.map(type=>({type,items:data.goals.filter(g=>(g.type||'个人成长')===type)})).filter(group=>group.items.length);html=`<section class="goal-hero"><div class="eyebrow">2027 · BECOMING HER</div><h2>把想要的人生，拆成一个个可以实现的愿望。</h2><p>不需要一次完成所有事。持续看见方向，再为每个愿望安排下一步。</p><div class="goal-summary"><div><strong>${doneGoals}/${totalGoals}</strong><small>已实现愿望</small></div><div><strong>${avgProgress}%</strong><small>平均完成进度</small></div></div><div class="progress goal-overall-progress"><span style="width:${avgProgress}%"></span></div></section>${goalGroups.length?goalGroups.map(group=>`<section class="goal-group"><div class="goal-group-heading"><h3>${group.type}</h3><small>${group.items.filter(g=>g.progress===100).length}/${group.items.length} 已实现</small></div>${group.items.map(g=>goalRowsForOne(g)).join('')}</section>`).join(''):'<div class="panel goal-empty"><h3>你的第一个年度愿望</h3><p class="muted">写下一个你真正想实现的目标，从这里开始。</p></div>'}<section class="panel goal-add-panel"><div class="panel-head"><h3>＋ 添加新的年度愿望</h3><small>让愿望有一个清晰的起点</small></div><div class="goal-add-fields"><input id="goal-name" placeholder="例如：完成一次自由潜水课程"><select id="goal-type"><option>事业</option><option>财务</option><option>健康</option><option>成长</option><option>爱情与家庭</option><option>旅行与体验</option><option>个人品牌</option></select><button class="primary" id="add-goal">添加愿望</button></div></section>`;
-}else if(page==='vision'){html=visionPage();}else if(page==='reports'){header('成长报告');const w=weeklySnapshot();const log=Array.isArray(data.completionLog)?data.completionLog:[];const completed=Object.values(data.history).reduce((a,b)=>a+b,0);const week=w.days;const maxWeek=Math.max(1,...week.map(x=>x.count));const recent=w.recent;const categories=w.counts.filter(x=>x.count);const linked={};recent.forEach(x=>{if(x.goalId)linked[x.goalId]=(linked[x.goalId]||0)+1});const reflectionKey=monthKey();const reflectionKeys=Object.keys(data.reflections||{}).filter(k=>String(data.reflections[k]||'').trim()).sort((a,b)=>b.localeCompare(a));const reflectionOptions=[...new Set([reflectionKey,...reflectionKeys])].sort((a,b)=>b.localeCompare(a));const reflectionArchive=reflectionKeys.length?reflectionKeys.map(k=>{const v=String(data.reflections[k]||'').trim();return `<button type="button" class="reflection-archive-item" data-reflection-month="${esc(k)}"><span><b>${esc(k)}</b><small>${esc(v.length>76?v.slice(0,76)+'…':v)}</small></span><span class="reflection-open">查看 / 编辑 →</span></button>`}).join(''):'<p class="muted reflection-empty">还没有保存过月度回顾。写下第一个月份的真实记录吧。</p>';html=`<section class="report-hero"><div><div class="eyebrow">YOUR GROWTH, IN REAL ACTIONS</div><h2>你正在成为更好的自己。</h2><p>不只看完成了多少任务，也看看这一周，你把时间和勇气放在了哪里。</p></div><div class="report-hero-number"><strong>${recent.length}</strong><small>近 7 天完成行动</small></div></section><section class="panel insight-panel"><div class="panel-head"><div><div class="eyebrow">WEEKLY INSIGHTS</div><h3>本周成长洞察</h3></div><small>最近 7 天</small></div><div class="insight-metrics"><div><strong>${recent.length}</strong><small>完成行动</small></div><div><strong>${w.active}/6</strong><small>活跃人生领域</small></div><div><strong>${w.untouched.length}</strong><small>尚未推进的愿望</small></div></div><div class="insight-note"><b>${recent.length?"✨ 本周观察":"🌱 你的第一步"}</b><p>${esc(w.advice)}</p></div>${w.untouched.length?`<div class="insight-goals">${w.untouched.slice(0,3).map(g=>`<div class="insight-goal-row"><b>${esc(g.name)}</b><small>${esc(g.nextAction||"安排一个最小的下一步")}</small></div>`).join("")}</div>`:""}</section><div class="grid stats">${stat('☑️','累计完成任务',completed)}${stat('⭐','累计经验',data.xp)}${stat('🪙','累计金币',data.coins)}${stat('🏅','当前等级','Lv.'+level())}</div><div class="grid report-columns"><section class="panel"><div class="panel-head"><h3>最近 7 天行动</h3><small>以完成任务的日期统计</small></div><div class="report-week">${week.map(x=>`<div class="report-day"><div class="report-bar-wrap"><span style="height:${Math.max(x.count?8:2,x.count/maxWeek*100)}%"></span></div><b>${x.count}</b><small>${x.label}</small></div>`).join('')}</div></section><section class="panel"><div class="panel-head"><h3>行动分布</h3><small>最近 7 天</small></div>${categories.length?categories.map(x=>`<div class="report-category"><span>${x.name}</span><b>${x.count} 项</b></div>`).join(''):'<p class="muted">完成任务后，这里会显示你的行动分布。</p>'}</section></div><section class="panel"><div class="panel-head"><h3>年度愿望行动记录</h3><small>最近 7 天 · 仅显示已关联的行动</small></div>${recent.filter(x=>x.goalId).length?recent.filter(x=>x.goalId).slice().reverse().map(x=>{const g=data.goals.find(y=>Number(y.id)===Number(x.goalId));return g?`<div class="report-goal report-action"><span><b>${esc(x.name)}</b><small>↳ ${esc(g.name)} · ${esc(x.category||'行动')} · ${esc(x.date||'')}</small></span><b>已完成</b></div>`:''}).join(''):'<p class="muted">这里仅显示你明确关联到年度愿望的已完成行动。运动会记录在「健康力」，不会自动推进 RM100k 财务目标。新增任务时选择对应愿望，完成后就会显示在这里。</p>'}</section><section class="panel reflection-panel"><div class="panel-head"><div><div class="eyebrow">YOUR MONTHLY JOURNAL</div><h3>给自己的月度回顾</h3></div><small id="reflection-period-label">${reflectionKey}</small></div><p class="muted">这一阶段，你完成了 ${completed} 项任务，累积 ${data.xp} XP。记录真实感受，不需要写得漂亮。</p><label class="reflection-select-label" for="reflection-month">正在编辑的月份</label><select id="reflection-month" class="field-input">${reflectionOptions.map(k=>`<option value="${esc(k)}" ${k===reflectionKey?'selected':''}>${esc(k)}${k===reflectionKey?' · 本月':''}</option>`).join('')}</select><textarea id="reflection" class="field-input" style="width:100%;min-height:150px" placeholder="这个月我最骄傲的一件事是？我克服了什么？下个月想为自己做什么？"></textarea><div class="reflection-actions"><button class="primary" id="save-reflection">保存回顾</button><button class="secondary" id="delete-reflection" ${String((data.reflections||{})[reflectionKey]||'').trim()?'':'disabled'}>删除这篇回顾</button></div><p class="tiny" id="reflection-status"></p><div class="reflection-archive"><div class="panel-head"><h4>过往月度回顾</h4><small>${reflectionKeys.length} 篇记录</small></div><div id="reflection-archive-list">${reflectionArchive}</div></div></section>`;
-}else if(page==='settings'){header('个人设置');const p=data.profile||{};html=`<div class="settings-layout"><div class="panel settings-box"><div class="settings-heading"><span class="settings-symbol">♡</span><div><h3>我的个人资料</h3><p class="muted">让这个空间真正属于你。</p></div></div><div class="profile-edit-row"><div class="profile-preview" id="profile-preview">${p.avatarPath?'<img data-storage-path="'+esc(p.avatarPath)+'" alt="头像">':'♡'}</div><div><b>个人头像</b><small>上传一张你喜欢的照片，其他已登录设备也会同步显示。</small><label class="upload-pill">上传头像<input type="file" id="profile-avatar-file" accept="image/*" hidden></label></div></div><div class="avatar-crop-controls"><div class="crop-title">调整头像取景</div><label>缩放 <input type="range" id="avatar-zoom" min="100" max="250" step="5" value="${p.avatarZoom||100}"></label><label>左右 <input type="range" id="avatar-x" min="0" max="100" step="1" value="${p.avatarX??50}"></label><label>上下 <input type="range" id="avatar-y" min="0" max="100" step="1" value="${p.avatarY??50}"></label><small>拖动滑杆，调整圆形头像显示的位置；设置会同步到左侧头像。</small></div><label>显示名称<input id="profile-name" value="${esc(p.name||'')}" maxlength="40" placeholder="例如：Becoming Her"></label><label>关于我<textarea id="profile-bio" class="field-input" maxlength="180" placeholder="写一句你想对自己说的话">${esc(p.bio||'')}</textarea></label><button class="primary" id="save-profile">保存个人资料</button></div><div class="panel settings-box"><div class="settings-heading"><span class="settings-symbol">☁</span><div><h3>账号与云端同步</h3><p class="muted">登录后，愿景、照片、计划和成长记录会在设备间同步。</p></div></div><div class="account-status">${user?'已登录：'+esc(user.email||'账户'):'尚未登录'}</div><button class="secondary" id="settings-account">${user?'管理账号 / 退出登录':'登录 / 创建账号'}</button><p class="tiny">照片保存在私人云端空间，仅你的账号可以读取。请勿将 Supabase Secret 或 service_role key 放进网站。</p></div><div class="panel settings-box"><div class="settings-heading"><span class="settings-symbol">☼</span><div><h3>外观与体验</h3><p class="muted">让每天打开 Better-Me 都有一点期待。</p></div></div><div class="appearance-row"><span>当前主题</span><b>Warm Minimal · 奶油暖色</b></div><div class="notice">更多主题与封面布局会在后续版本逐步加入。</div></div><div class="panel settings-box vision-settings"><div class="settings-heading"><span class="settings-symbol">🖼</span><div><h3>愿景照片调整</h3><p class="muted">在这里统一上传照片、调整封面与六张卡片的位置。</p></div></div><div class="vision-setting-item"><b>愿景封面</b><label class="upload-pill">更换封面<input type="file" id="vision-cover-upload" accept="image/*" hidden></label><label>左右 <input type="range" id="cover-x" min="0" max="100" value="${p.coverX??50}"></label><label>上下 <input type="range" id="cover-y" min="0" max="100" value="${p.coverY??50}"></label></div>${["事业与自信","财务与 RM100K","健康与力量","爱情与婚礼","旅行与冒险","个人品牌与 AI"].map((n,i)=>{const v=data.visionCards.find(x=>x.id===i+1)||{};return '<div class="vision-setting-item"><b>'+n+'</b><label class="upload-pill">更换照片<input type="file" accept="image/*" data-vision-upload="'+(v.id||i+1)+'" hidden></label><label>左右 <input type="range" min="0" max="100" value="'+(v.imageX??50)+'" data-vision-x="'+(v.id||i+1)+'"></label><label>上下 <input type="range" min="0" max="100" value="'+(v.imageY??50)+'" data-vision-y="'+(v.id||i+1)+'"></label></div>'}).join('')}</div></div>`;}
-$('content').innerHTML=html;wirePage();syncProfileHeader();$('streak').textContent=data.streak;$('today').textContent=fmtDate();hydrateMediaImages();}
-function wirePage(){document.querySelectorAll('[data-vision-goal]').forEach(b=>b.addEventListener('click',()=>{const id=+b.dataset.visionGoal;go('goals');setTimeout(()=>openGoalEditor(id),0)}));document.querySelectorAll('[data-edit-vision]').forEach(b=>b.addEventListener('click',()=>{let v=data.visionCards.find(x=>x.id===+b.dataset.editVision);if(!v)return;let t=prompt('愿景标题',v.title);if(t===null)return;let d=prompt('愿景描述',v.detail);if(d===null)return;v.title=t.trim()||v.title;v.detail=d.trim();cloudSave();render()}));document.querySelectorAll('[data-vision-upload]').forEach(el=>el.addEventListener('change',async()=>{const f=el.files?.[0],v=data.visionCards.find(x=>x.id===+el.dataset.visionUpload);if(f&&v){v.imagePath=await uploadPrivateImage(f,'vision-'+v.id);if(v.imagePath){delete v.image;await cloudSave();render()}}}));$('vision-cover-upload')?.addEventListener('change',async e=>{const f=e.target.files?.[0];if(f){data.profile=data.profile||{};data.profile.coverPath=await uploadPrivateImage(f,'vision-cover');if(data.profile.coverPath){await cloudSave();render()}}});['cover-x','cover-y'].forEach(id=>$(id)?.addEventListener('input',()=>{data.profile=data.profile||{};data.profile[id==='cover-x'?'coverX':'coverY']=Number($(id).value);const img=document.querySelector('.vision-cover-photo img');if(img)img.style.objectPosition=(data.profile.coverX??50)+'% '+(data.profile.coverY??50)+'%'}));['cover-x','cover-y'].forEach(id=>$(id)?.addEventListener('change',cloudSave));document.querySelectorAll('[data-vision-x],[data-vision-y]').forEach(el=>el.addEventListener('input',()=>{const v=data.visionCards.find(x=>x.id===+(el.dataset.visionX||el.dataset.visionY));if(!v)return;if(el.dataset.visionX)v.imageX=+el.value;else v.imageY=+el.value;const card=el.closest('.editorial-card'),img=card?.querySelector(':scope > img');if(img)img.style.objectPosition=(v.imageX??50)+'% '+(v.imageY??50)+'%'}));document.querySelectorAll('[data-vision-x],[data-vision-y]').forEach(el=>el.addEventListener('change',cloudSave));$('planner-prev')?.addEventListener('click',()=>{let d=window.plannerMonth||new Date();window.plannerMonth=new Date(d.getFullYear(),d.getMonth()-1,1);render()});$('planner-next')?.addEventListener('click',()=>{let d=window.plannerMonth||new Date();window.plannerMonth=new Date(d.getFullYear(),d.getMonth()+1,1);render()});$('planner-today')?.addEventListener('click',()=>{window.plannerDate=todayKey();let d=new Date();window.plannerMonth=new Date(d.getFullYear(),d.getMonth(),1);render()});$('planner-date')?.addEventListener('change',e=>{window.plannerDate=e.target.value;let d=new Date(e.target.value+'T12:00:00');window.plannerMonth=new Date(d.getFullYear(),d.getMonth(),1);render()});document.querySelectorAll('[data-date]').forEach(b=>b.addEventListener('click',()=>{window.plannerDate=b.dataset.date;render()}));$('add-plan')?.addEventListener('click',()=>{let t=$('planner-text').value.trim(),k=window.plannerDate||todayKey();if(t){data.planner[k]=data.planner[k]||[];data.planner[k].push({text:t,type:$('planner-type').value,goalId:$('planner-goal').value?+ $('planner-goal').value:null,done:false});cloudSave();render()}});document.querySelectorAll('[data-plan-toggle]').forEach(b=>b.addEventListener('change',()=>{let k=window.plannerDate||todayKey(),x=data.planner[k][+b.dataset.planToggle];if(x)x.done=b.checked;cloudSave();render()}));document.querySelectorAll('[data-del-plan]').forEach(b=>b.addEventListener('click',()=>{let k=window.plannerDate||todayKey();data.planner[k].splice(+b.dataset.delPlan,1);cloudSave();render()}));document.querySelectorAll('[data-task]').forEach(el=>el.addEventListener('change',()=>toggleTask(+el.dataset.task,el.checked)));['add-task','add-task-home'].forEach(id=>$(id)?.addEventListener('click',()=>{const home=id==='add-task-home',input=$(home?'new-task-home':'new-task'),type=$(home?'new-task-home-type':'new-task-type'),goal=$(home?'new-task-home-goal':'new-task-goal'),contribution=$(home?'new-task-home-contribution':'new-task-contribution');addTask(input.value,type?.value||'成长力',goal?.value?Number(goal.value):null,Number(contribution?.value)||0);input.value=''}));document.querySelectorAll('[data-delete-task]').forEach(b=>b.addEventListener('click',()=>{const id=+b.dataset.deleteTask,t=data.tasks.find(x=>x.id===id);if(!t)return;if(!confirm('确定删除这个任务吗？'))return;if(t.done){reverseGoalContribution(t);data.completionLog=(data.completionLog||[]).filter(x=>Number(x.taskId)!==Number(t.id));const key=todayKey();data.xp=Math.max(0,data.xp-t.xp);data.coins=Math.max(0,data.coins-Math.max(1,Math.round(t.xp/5)));data.attributes[t.category]=Math.max(0,(data.attributes[t.category]||0)-Math.max(2,Math.round(t.xp/3)));data.history[key]=Math.max(0,(data.history[key]||0)-1)}data.tasks=data.tasks.filter(x=>x.id!==id);cloudSave();render()}));document.querySelectorAll('[data-goal-edit]').forEach(b=>b.addEventListener('click',()=>openGoalEditor(+b.dataset.goalEdit)));$('add-goal')?.addEventListener('click',()=>{let v=$('goal-name').value.trim();if(v){data.goals.push({id:Date.now(),name:v,detail:'',type:$('goal-type')?.value||'个人成长',progress:0});cloudSave();render()}});$('add-wish')?.addEventListener('click',()=>{let n=$('wish-name').value.trim(),c=+$('wish-cost').value;if(n&&c>0){data.wishes.push({id:Date.now(),name:n,cost:c,icon:'🎁'});cloudSave();render()}});document.querySelectorAll('[data-redeem]').forEach(b=>b.addEventListener('click',()=>{let w=data.wishes.find(x=>x.id===+b.dataset.redeem);if(data.coins<w.cost){alert('金币还不够，继续完成今天的小任务吧！');return}if(confirm(`确定兑换「${w.name}」？`)){data.coins-=w.cost;data.redeemed.push({name:w.name,cost:w.cost,date:todayKey()});cloudSave();render()}}));const reflectionMonth=$('reflection-month');const loadReflectionMonth=key=>{if(!$('reflection'))return;$('reflection').value=(data.reflections||{})[key]||'';if($('reflection-period-label'))$('reflection-period-label').textContent=key;if($('delete-reflection'))$('delete-reflection').disabled=!String((data.reflections||{})[key]||'').trim()};if(reflectionMonth){loadReflectionMonth(reflectionMonth.value);reflectionMonth.addEventListener('change',()=>{loadReflectionMonth(reflectionMonth.value);$('reflection-status').textContent='';});}$('reflection-archive-list')?.addEventListener('click',e=>{const b=e.target.closest('[data-reflection-month]');if(b&&reflectionMonth){reflectionMonth.value=b.dataset.reflectionMonth;loadReflectionMonth(reflectionMonth.value);$('reflection-status').textContent='已打开这篇回顾，可以编辑或删除。';$('reflection')?.scrollIntoView({behavior:'smooth',block:'center'});}});$('save-reflection')?.addEventListener('click',()=>{const key=reflectionMonth?.value||monthKey();const value=$('reflection').value.trim();if(!value){$('reflection-status').textContent='内容为空。如要移除旧记录，请使用「删除这篇回顾」。';return;}data.reflections=data.reflections||{};data.reflections[key]=value;cloudSave();$('reflection-status').textContent=key+' 回顾已保存并同步。';if(!reflectionKeys.includes(key)){reflectionKeys.push(key);reflectionKeys.sort((a,b)=>b.localeCompare(a));const list=$('reflection-archive-list');if(list){const item=document.createElement('button');item.type='button';item.className='reflection-archive-item';item.dataset.reflectionMonth=key;item.innerHTML='<span><b>'+esc(key)+'</b><small>'+esc(value.length>76?value.slice(0,76)+'…':value)+'</small></span><span class="reflection-open">查看 / 编辑 →</span>';list.prepend(item);if(list.querySelector('.reflection-empty'))list.querySelector('.reflection-empty').remove();}}const savedItem=document.querySelector('[data-reflection-month="'+key+'"]');if(savedItem){const small=savedItem.querySelector('small');if(small)small.textContent=value.length>76?value.slice(0,76)+'…':value;}if($('delete-reflection'))$('delete-reflection').disabled=false;});$('delete-reflection')?.addEventListener('click',()=>{const key=reflectionMonth?.value||monthKey();if(!String((data.reflections||{})[key]||'').trim())return;if(confirm('确定删除 '+key+' 的月度回顾吗？删除后无法恢复。')){delete data.reflections[key];cloudSave();$('reflection').value='';$('delete-reflection').disabled=true;$('reflection-status').textContent=key+' 的回顾已删除。';const item=document.querySelector('[data-reflection-month="'+key+'"]');item?.remove();const count=$('reflection-archive-list')?.querySelectorAll('[data-reflection-month]').length||0;const heading=document.querySelector('.reflection-archive .panel-head small');if(heading)heading.textContent=count+' 篇记录';if(!count&&$('reflection-archive-list'))$('reflection-archive-list').innerHTML='<p class="muted reflection-empty">还没有保存过月度回顾。写下第一个月的真实记录吧。</p>';}});$('connect-cloud')?.addEventListener('click',connectCloud);$('save-profile')?.addEventListener('click',()=>{data.profile=data.profile||{};data.profile.name=$('profile-name').value.trim()||'My Growth Journey';data.profile.bio=$('profile-bio').value.trim();cloudSave();syncProfileHeader();alert('个人资料已保存并同步。')});$('profile-avatar-file')?.addEventListener('change',async e=>{const f=e.target.files?.[0];if(f){data.profile=data.profile||{};data.profile.avatarPath=await uploadPrivateImage(f,'avatar');if(data.profile.avatarPath){delete data.profile.avatarUrl;await cloudSave();render()}}});['avatar-zoom','avatar-x','avatar-y'].forEach(id=>$(id)?.addEventListener('input',()=>{data.profile=data.profile||{};data.profile.avatarZoom=Number($('avatar-zoom').value);data.profile.avatarX=Number($('avatar-x').value);data.profile.avatarY=Number($('avatar-y').value);applyAvatarCrop();}));['avatar-zoom','avatar-x','avatar-y'].forEach(id=>$(id)?.addEventListener('change',()=>cloudSave()));$('settings-account')?.addEventListener('click',()=>{$('auth-modal').classList.add('show')})}
-function addTask(name,category='成长力',goalId=null,goalContribution=0){if(!name.trim())return;data.tasks.push({id:Date.now(),name:name.trim(),category,xp:10,done:false,goalId,goalContribution:goalId?Math.max(0,Math.min(100,goalContribution)):0,appliedGoalContribution:0});cloudSave();render()}
-function reverseGoalContribution(t){if(!t.appliedGoalContribution)return;const g=data.goals.find(x=>x.id===Number(t.goalId));if(g)g.progress=Math.max(0,(Number(g.progress)||0)-t.appliedGoalContribution);t.appliedGoalContribution=0}
-function toggleTask(id,done){let t=data.tasks.find(x=>x.id===id);if(!t||t.done===done)return;t.done=done;let key=todayKey();data.completionLog=Array.isArray(data.completionLog)?data.completionLog:[];if(done){data.xp+=t.xp;data.coins+=Math.max(1,Math.round(t.xp/5));if(t.goalId&&Number(t.goalContribution)>0){const g=data.goals.find(x=>x.id===Number(t.goalId));if(g){const before=Number(g.progress)||0;g.progress=Math.min(100,before+Number(t.goalContribution));t.appliedGoalContribution=g.progress-before;}}data.attributes[t.category]=(data.attributes[t.category]||0)+Math.max(2,Math.round(t.xp/3));data.history[key]=(data.history[key]||0)+1;data.completionLog.push({taskId:t.id,name:t.name,category:t.category||'成长力',goalId:t.goalId||null,xp:t.xp,date:key})}else{reverseGoalContribution(t);data.completionLog=data.completionLog.filter(x=>Number(x.taskId)!==Number(t.id));data.xp=Math.max(0,data.xp-t.xp);data.coins=Math.max(0,data.coins-Math.max(1,Math.round(t.xp/5)));data.attributes[t.category]=Math.max(0,(data.attributes[t.category]||0)-Math.max(2,Math.round(t.xp/3)));data.history[key]=Math.max(0,(data.history[key]||0)-1)}data.streak=data.history[key]>0?Math.max(1,data.streak):data.streak;cloudSave();render()}
-async function uploadPrivateImage(file,label){if(!sbClient||!user){alert('请先登录账号，再上传照片。');return null}if(!file.type.startsWith('image/')){alert('请选择图片文件。');return null}if(file.size>8*1024*1024){alert('图片请小于 8MB。');return null}const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';const path=user.id+'/'+label+'-'+Date.now()+'.'+ext;const {error}=await sbClient.storage.from('becoming-her-media').upload(path,file,{upsert:true,contentType:file.type});if(error){alert('照片上传失败：'+error.message+'。请确认已完成 Supabase Storage 设置。');return null}return path}
-async function hydrateMediaImages(){if(!sbClient||!user)return;for(const node of [...document.querySelectorAll('[data-storage-path]')]){const path=node.getAttribute('data-storage-path');if(!path)continue;const {data:result,error}=await sbClient.storage.from('becoming-her-media').createSignedUrl(path,3600);if(!error&&result?.signedUrl){if(node.tagName==='IMG')node.src=result.signedUrl;else node.innerHTML='<img src="'+esc(result.signedUrl)+'" alt="头像">'}}}
-async function connectCloud(){const url=$('sb-url').value.trim(),key=$('sb-key').value.trim();if(!url||!key){alert('请填写 Project URL 和 anon/public key');return}localStorage.setItem('becoming-her-sb-url',url);localStorage.setItem('becoming-her-sb-key',key);initSupabase(url,key);$('cloud-status').textContent='已保存连接资料。请登录或创建账号。'}
-function initSupabase(url,key){if(!window.supabase){$('sync-label').textContent='Supabase SDK 未载入';return}sbClient=window.supabase.createClient(url,key);cloudReady=true;$('sync-label').textContent='等待登录';$('auth-message').textContent='创建账号后，请检查邮箱完成验证（若项目启用了邮箱验证）。';sbClient.auth.getSession().then(async ({data})=>{if(data.session?.user){user=data.session.user;await cloudLoad();updateAuthUI()}else{authChecked=true;render();updateAuthUI()}});sbClient.auth.onAuthStateChange(async (_event,session)=>{if(session?.user){user=session.user;await cloudLoad();updateAuthUI()}else{user=null;$('sync-label').textContent='未登录';updateAuthUI();render()}})}
-$('auth-open').addEventListener('click',()=>{$('auth-modal').classList.add('show')});$('auth-close').addEventListener('click',()=>{$('auth-modal').classList.remove('show')});$('sign-out').addEventListener('click',async()=>{if(!sbClient)return;const {error}=await sbClient.auth.signOut();if(error){$('auth-message').textContent='退出失败：'+error.message;return}user=null;$('sync-label').textContent='已退出登录';updateAuthUI();render();$('auth-message').textContent='已安全退出。你的云端资料仍会保留，下次可重新登录。';$('auth-modal').classList.remove('show')});$('sign-up').addEventListener('click',async()=>{if(!sbClient)return $('auth-message').textContent='请先到「云端设置」连接 Supabase。';let {data:d,error}=await sbClient.auth.signUp({email:$('email').value,password:$('password').value,options:{emailRedirectTo:'https://shirlin-art.github.io/Better-Me/'}});$('auth-message').textContent=error?error.message:'注册请求已提交，请查看邮箱验证。';if(d?.user&&!d.session) return});$('sign-in').addEventListener('click',async()=>{if(!sbClient)return $('auth-message').textContent='请先到「云端设置」连接 Supabase。';let {data:d,error}=await sbClient.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('auth-message').textContent=error?error.message:'登录成功，正在读取云端资料…';if(d?.user){user=d.user;await cloudLoad();updateAuthUI();$('auth-modal').classList.remove('show')}});
-loadLocal();data.visionCards=(data.visionCards||[]).map(v=>({...v,imagePath:v.imagePath||''}));const savedUrl=localStorage.getItem('becoming-her-sb-url'),savedKey=localStorage.getItem('becoming-her-sb-key');const activeUrl=SUPABASE_URL||savedUrl,activeKey=SUPABASE_PUBLISHABLE_KEY||savedKey;if(activeUrl&&activeKey)initSupabase(activeUrl,activeKey);$('sb-url')?.setAttribute('value',activeUrl||'');$('sb-key')?.setAttribute('value',activeKey||'');render();
+function normalize(raw){
+  const d={...emptyData(),...raw};
+  for(const k of ['tasks','goals','wishes','visionCards','completionLog','redeemed'])if(!Array.isArray(d[k]))d[k]=[];
+  for(const k of ['planner','missedLog','reflections','history','attributes','profile'])if(!d[k]||typeof d[k]!=='object')d[k]={};
+  if(!d.settings)upgradeLegacy(d);
+  d.settings={...defaultSettings(),...d.settings};
+  d.goals.forEach(g=>{g.year=Number(g.year)||d.settings.year;g.progress=Number(g.progress)||0;});
+  return d;
+}
+
+let data=emptyData(),page='home',user=null;
+let authChecked=false,loaded=false,loadFailed=false;
+let rolled=false;                            // a new day was started on this copy but not sent yet
+let syncBase=null,dirty=false;               // cloud version this copy came from; whether it has unsent edits
+let calDate=todayKey(),calMonth=monthKey(),goalYear=null,refMonth=monthKey();
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+
+/* ---------- Saving and syncing ---------- */
+const cacheKey=()=>'better-me:'+user.id;     // one cache per account: people can share a device
+function saveLocal(){if(!user)return;try{localStorage.setItem(cacheKey(),JSON.stringify({data,base:syncBase,dirty}));}catch(e){console.error(e);}}
+function readCache(){try{return JSON.parse(localStorage.getItem(cacheKey()));}catch(e){return null;}}
+function setSync(t){$('sync-label').textContent=t;}
+function save(){dirty=true;rolled=false;saveLocal();return push();}
+let pushing=null,pushAgain=false;
+function push(){
+  if(pushing){pushAgain=true;return pushing;}
+  pushing=(async()=>{
+    do{
+      pushAgain=false;
+      const uid=user?.id;if(!uid)return;
+      if(!navigator.onLine){setSync('离线 · 已存在本机');return;}
+      setSync('正在同步…');
+      const stamp=new Date().toISOString();let error;
+      try{({error}=await sb.from('growth_profiles').upsert({user_id:uid,payload:data,updated_at:stamp},{onConflict:'user_id'}));}catch(e){error=e;}
+      if(user?.id!==uid)return;
+      if(error){console.error(error);setSync('同步失败 · 已存在本机');return;}
+      syncBase=stamp;if(!pushAgain)dirty=false;saveLocal();setSync('已同步');
+    }while(pushAgain);
+  })().finally(()=>{pushing=null;});
+  return pushing;
+}
+async function load(){
+  const uid=user?.id;if(!uid)return;
+  if(!loaded){
+    const c=readCache();
+    if(c?.data){data=normalize(c.data);syncBase=c.base;dirty=!!c.dirty;loaded=true;startDay();render();}
+  }
+  if(pushing)await pushing;
+  if(user?.id!==uid)return;
+  if(!navigator.onLine){setSync('离线 · 已存在本机');if(!loaded){loadFailed=true;render();}else if(startDay())render();return;}
+  const startBase=syncBase;let row,error;
+  try{({data:row,error}=await sb.from('growth_profiles').select('payload,updated_at').eq('user_id',uid).maybeSingle());}catch(e){error=e;}
+  if(user?.id!==uid)return;
+  // Never fall through to a blank profile here: saving one would overwrite the real account.
+  if(error){console.error(error);setSync('读取失败');if(!loaded){loadFailed=true;render();}return;}
+  if(loaded&&syncBase!==startBase)return;    // an edit was sent while this was loading; it is newer
+  const unchanged=row&&syncBase&&Date.parse(row.updated_at)===Date.parse(syncBase);
+  if(loaded&&dirty){
+    if(!row||unchanged||confirm('这台设备有尚未同步的修改，但云端已被另一台设备更新。\n\n「确定」保留本机版本，「取消」改用云端版本。')){if(startDay())render();await save();return;}
+  }else if(loaded&&unchanged){const fresh=startDay();if(rolled)save();else setSync('已同步');if(fresh)render();return;}
+  const hasRow=row?.payload&&Object.keys(row.payload).length;
+  const legacy=hasRow&&!row.payload.settings;
+  data=hasRow?normalize(row.payload):newUserData();
+  syncBase=row?.updated_at||null;dirty=rolled=false;loaded=true;loadFailed=false;goalYear=null;
+  if(rollover()||legacy)save();else{saveLocal();setSync('已同步');}
+  render();
+}
+function setUser(next){
+  authChecked=true;
+  if(next?.id===user?.id){user=next||null;if(!next)render();return;}
+  user=next||null;data=emptyData();loaded=loadFailed=dirty=rolled=false;syncBase=null;goalYear=null;
+  document.querySelectorAll('.modal-backdrop').forEach(m=>m.remove());
+  render();if(user)load();
+}
+// Offline, an expired session cannot be refreshed, so read who is signed in from the stored one.
+function storedUser(){try{return JSON.parse(localStorage.getItem('sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token'))?.user||null;}catch(e){return null;}}
+// Starting a new day waits for the cloud check in load(), so it never overwrites newer edits from another device.
+function startDay(){const r=rollover();if(r)rolled=true;return r;}
+const isBusy=()=>!!document.querySelector('.modal-backdrop')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'')&&document.activeElement.type!=='checkbox';
+function refresh(){
+  if(user&&!document.hidden&&!isBusy())load();
+}
+
+/* ---------- Tasks, goals, history ---------- */
+// At the start of a new day: daily tasks reopen, finished one-off tasks leave the list, and the day before is kept for the calendar.
+function rollover(){
+  const today=todayKey(),prev=data.taskDate;
+  if(prev&&prev>=today)return false;
+  if(prev){const missed=data.tasks.filter(t=>!t.done).map(t=>({name:t.name,category:t.category}));if(missed.length)data.missedLog[prev]=missed;}
+  const doneToday=t=>data.completionLog.some(x=>same(x.taskId,t.id)&&x.date===today);
+  data.tasks=data.tasks.filter(t=>!(t.done&&t.repeat==='once'&&!doneToday(t)));
+  data.tasks.forEach(t=>{if(t.done&&!doneToday(t)){t.done=false;t.appliedGoalContribution=0;}});
+  data.taskDate=today;
+  return true;
+}
+const isNumeric=g=>Number(g?.target)>0;
+const unitOf=g=>isNumeric(g)?(g.unit||''):'%';
+function setProgress(g,v){
+  if(isNumeric(g)){g.current=Math.max(0,Math.round(v*100)/100);g.progress=clamp(Math.floor(g.current/g.target*100),0,100);}
+  else g.progress=clamp(Math.round(v),0,100);
+}
+const progressValue=g=>isNumeric(g)?Number(g.current)||0:g.progress;
+function applyContribution(t){
+  const g=data.goals.find(x=>same(x.id,t.goalId)),n=Number(t.goalContribution)||0;if(!g||!n)return;
+  const before=progressValue(g);setProgress(g,before+n);
+  t.appliedGoalContribution=progressValue(g)-before;t.appliedUnit=isNumeric(g)?'number':'percent';
+}
+function reverseContribution(t){
+  const g=data.goals.find(x=>same(x.id,t.goalId)),n=t.appliedGoalContribution;t.appliedGoalContribution=0;
+  if(g&&n&&(t.appliedUnit||'percent')===(isNumeric(g)?'number':'percent'))setProgress(g,progressValue(g)-n);
+}
+function setTaskDone(t,done){
+  if(t.done===done)return;
+  const key=todayKey(),coins=Math.max(1,Math.round(t.xp/5)),points=Math.max(2,Math.round(t.xp/3)),cat=t.category||'成长力',s=done?1:-1;
+  t.done=done;
+  data.xp=Math.max(0,data.xp+s*t.xp);data.coins=Math.max(0,data.coins+s*coins);
+  data.attributes[cat]=Math.max(0,(data.attributes[cat]||0)+s*points);
+  data.history[key]=Math.max(0,(data.history[key]||0)+s);
+  if(done){applyContribution(t);data.completionLog.push({taskId:t.id,name:t.name,category:cat,goalId:t.goalId||null,xp:t.xp,date:key});}
+  else{reverseContribution(t);data.completionLog=data.completionLog.filter(x=>!(same(x.taskId,t.id)&&x.date===key));}
+  data.streak=streak();
+}
+const level=()=>Math.floor(data.xp/500)+1,levelPct=()=>data.xp%500/5;
+function streak(){let k=todayKey(),n=0;if(!(data.history[k]>0))k=addDays(k,-1);while(data.history[k]>0){n++;k=addDays(k,-1);}return n;}
+function bestStreak(){let best=0;for(const k of Object.keys(data.history)){if(!(data.history[k]>0)||data.history[addDays(k,-1)]>0)continue;let n=0,d=k;while(data.history[d]>0){n++;d=addDays(d,1);}best=Math.max(best,n);}return best;}
+const totalDone=()=>Object.values(data.history).reduce((a,b)=>a+Number(b||0),0);
+const yearGoals=(y=data.settings.year)=>data.goals.filter(g=>g.year===y);
+const goalName=id=>data.goals.find(g=>same(g.id,id))?.name;
+const typeColor=t=>{const i=data.settings.planTypes.indexOf(t);return TYPE_COLORS[(i<0?TYPE_COLORS.length-1:i)%TYPE_COLORS.length];};
+function day(k){
+  const logged=data.completionLog.filter(x=>x.date===k),plans=data.planner[k]||[];
+  // Older versions counted completions without recording their names.
+  const count=Math.max(logged.length,Number(data.history[k])||0);
+  return {logged,plans,missed:k<todayKey()?data.missedLog[k]||[]:[],count,unnamed:count-logged.length};
+}
+function weekly(){
+  const today=todayKey(),days=Array.from({length:7},(_,i)=>{const key=addDays(today,i-6),d=parseKey(key);return {key,label:`${d.getMonth()+1}/${d.getDate()}`,count:day(key).count};});
+  const recent=data.completionLog.filter(x=>x.date>=days[0].key&&x.date<=today);
+  const counts=ATTRS.map(name=>({name,count:recent.filter(x=>x.category===name).length})).filter(x=>x.count).sort((a,b)=>b.count-a.count);
+  const untouched=yearGoals().filter(g=>g.progress<100&&!recent.some(x=>same(x.goalId,g.id)));
+  const linked=recent.filter(x=>x.goalId).length;
+  const advice=!recent.length?'先从一件小事开始。完成任务就会累积对应的人生属性，不必每件事都关联年度目标。'
+    :linked?`本周有 ${linked} 项行动推进了年度目标。其他行动也同样有价值，会累积对应的人生属性。`
+    :`本周你最投入「${counts[0]?.name||'成长力'}」。若某项行动确实推进某个年度目标，可以在添加任务时关联它。`;
+  return {days,recent,counts,untouched,advice};
+}
+
+/* ---------- Shared pieces ---------- */
+const stat=(label,value,note='')=>`<div class="stat"><small>${label}</small><strong>${value}</strong>${note?`<em>${note}</em>`:''}</div>`;
+const empty=t=>`<p class="empty">${t}</p>`;
+function taskRows(){
+  if(!data.tasks.length)return empty('还没有任务。添加一件今天想完成的小事吧。');
+  return data.tasks.map(t=>{const g=data.goals.find(x=>same(x.id,t.goalId)),n=Number(t.goalContribution)||0;
+    return `<div class="row task ${t.done?'done':''}"><label class="check"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''}><span><b>${esc(t.name)}</b><small>${esc(t.category||'成长力')} · +${t.xp} XP${g?` · 推进「${esc(g.name)}」${n?` +${num(n)}${esc(unitOf(g))}`:''}`:''}</small></span></label>
+    <button class="pill" data-act="repeat" data-id="${t.id}" title="点击切换：每天重复 / 只做一次">${t.repeat==='once'?'一次':'每天'}</button><button class="icon-btn" data-act="del-task" data-id="${t.id}" aria-label="删除任务 ${esc(t.name)}">${icon('close')}</button></div>`;}).join('');
+}
+function taskForm(){
+  return `<form class="add-form" data-form="task"><input id="nt-name" required maxlength="120" placeholder="添加一个想完成的小任务" aria-label="任务名称">
+  <div class="add-options"><select id="nt-cat" aria-label="人生属性">${ATTRS.map(a=>option(a,a,a==='成长力')).join('')}</select>
+  <select id="nt-repeat" aria-label="重复">${option('daily','每天重复')}${option('once','只做一次')}</select>
+  <select id="nt-goal" aria-label="关联年度目标">${option('','不关联目标')}${yearGoals().map(g=>option(g.id,g.name)).join('')}</select>
+  <label class="contrib" id="nt-contrib" hidden>完成后 +<input id="nt-amount" type="number" min="0" step="any" value="1"><span id="nt-unit">%</span></label>
+  <button class="primary">添加任务</button></div></form>`;
+}
+function goalCard(g){
+  return `<article class="goal ${g.progress>=100?'achieved':''}"><div class="goal-top"><div><small class="kind">${esc(g.type||'个人成长')}</small><h4>${esc(g.name)}</h4></div><strong class="pct">${g.progress}%</strong></div>
+  ${g.detail?`<p>${esc(g.detail)}</p>`:''}${bar(g.progress)}
+  ${isNumeric(g)?`<div class="goal-num"><span><b>${num(g.current)}</b> / ${num(g.target)} ${esc(g.unit||'')}</span><form data-form="log-goal" data-id="${g.id}"><input type="number" step="any" required placeholder="+ 数量" aria-label="为 ${esc(g.name)} 增加的数量"><button class="secondary">记录</button></form></div>`:''}
+  <div class="goal-foot"><small>${g.nextAction?`下一步：${esc(g.nextAction)}`:''}</small><button class="text-btn" data-act="edit-goal" data-id="${g.id}">编辑</button></div></article>`;
+}
+const attrCards=()=>`<div class="attrs">${ATTRS.map(k=>`<div><span>${k}</span><b>${data.attributes[k]||0}</b>${bar(data.attributes[k]||0)}</div>`).join('')}</div>`;
+const STAGES=[[0,'一颗种子'],[100,'萌芽期'],[500,'小树苗'],[1200,'茁壮成长'],[2500,'繁盛结果']];
+const stage=()=>STAGES.findLastIndex(s=>data.xp>=s[0]);
+// The tree grows with XP; each achieved goal adds a blossom.
+function treeArt(){
+  const s=stage(),h=[14,46,84,112,132][s],top=214-h;
+  const crowns=[[],[],[[0,0,34],[-24,16,24],[24,16,24]],[[0,-8,44],[-38,16,34],[38,16,34],[0,24,38]],[[0,-18,50],[-46,6,40],[46,6,40],[-24,30,38],[26,30,38],[0,8,46]]][s];
+  const spots=[[0,-30],[-40,2],[38,-4],[-14,12],[20,20],[-52,18],[54,16],[4,-6],[-26,-18],[28,-26]];
+  const blossoms=s>=2?spots.slice(0,data.goals.filter(g=>g.progress>=100).length):[],k=s===2?.6:1;
+  return `<svg class="tree-art" viewBox="0 0 320 250" role="img" aria-label="成长树：${STAGES[s][1]}"><ellipse cx="160" cy="222" rx="118" ry="16" class="ground"/>
+  ${s===0?'<ellipse cx="160" cy="212" rx="11" ry="8" class="trunk"/><path d="M160 206c0-9 5-13 12-14 0 8-4 13-12 14z" class="leaf-a"/>'
+  :`<path d="M160 218C157 ${216-h*.5} 162 ${216-h*.7} 160 ${top}" class="stem" stroke-width="${[0,5,8,12,16][s]}"/>`}
+  ${s===1?`<path d="M160 ${top+14}c-4-26-26-32-44-32 2 24 18 36 44 32z" class="leaf-a"/><path d="M160 ${top+6}c2-24 20-34 40-34 0 24-16 38-40 34z" class="leaf-b"/>`:''}
+  ${crowns.map(([x,y,r],i)=>`<circle cx="${160+x}" cy="${top+y}" r="${r}" class="${i%2?'leaf-b':'leaf-a'}"/>`).join('')}
+  ${blossoms.map(([x,y])=>`<circle cx="${160+x*k}" cy="${top+y*k}" r="6" class="blossom"/>`).join('')}</svg>`;
+}
+const planRow=(x,i,k)=>`<div class="row"><label class="check"><input type="checkbox" data-plan="${i}" data-date="${k}" ${x.done?'checked':''}><span><b>${esc(x.text)}</b><small><i class="dot" style="background:${typeColor(x.type)}"></i>${esc(x.type||'计划')}${x.goalId&&goalName(x.goalId)?` · ${esc(goalName(x.goalId))}`:''}</small></span></label><button class="icon-btn" data-act="del-plan" data-i="${i}" data-date="${k}" aria-label="删除计划 ${esc(x.text)}">${icon('close')}</button></div>`;
+
+/* ---------- Pages ---------- */
+const VIEWS={
+  home(){
+    const s=data.settings,done=data.tasks.filter(t=>t.done).length,total=data.tasks.length,pct=total?Math.round(done/total*100):0,h=new Date().getHours(),k=todayKey(),plans=data.planner[k]||[];
+    const hi=h<5?'夜深了':h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好',goals=[...yearGoals()].sort((a,b)=>(a.progress>=100)-(b.progress>=100)).slice(0,3);
+    return `<section class="hero"><div><h2>${hi}${data.profile.name?`，${esc(data.profile.name)}`:''}</h2><p>${esc(s.motto)}</p>
+      <div class="hero-progress"><span>今日任务 <b>${done}/${total}</b></span>${bar(pct)}</div>
+      <div class="hero-stats"><span><b>Lv.${level()}</b>等级</span><span><b>${data.coins}</b>金币</span><span><b>${streak()}</b>天连续</span></div></div>
+      <button class="hero-tree" data-go="tree" aria-label="查看我的成长树">${treeArt()}</button></section>
+    ${installBanner()}
+    <div class="cols"><div>
+      <section class="panel"><div class="head"><h3>今日任务</h3><small>${pct}% 完成</small></div>${taskRows()}${taskForm()}</section>
+      <section class="panel"><div class="head"><h3>今日安排</h3><button class="text-btn" data-go="calendar">打开日历</button></div>${plans.length?plans.map((x,i)=>planRow(x,i,k)).join(''):empty('今天没有特别安排。')}</section>
+    </div><div>
+      <section class="panel"><div class="head"><h3>${s.year} 年度目标</h3><button class="text-btn" data-go="goals">全部</button></div>${goals.length?goals.map(g=>`<div class="mini-goal"><div><b>${esc(g.name)}</b><span>${g.progress}%</span></div>${bar(g.progress)}</div>`).join(''):empty('还没有年度目标。')}</section>
+      <section class="panel"><div class="head"><h3>人生属性</h3></div>${attrCards()}</section>
+      <section class="panel"><div class="head"><h3>本周洞察</h3><button class="text-btn" data-go="reports">报告</button></div><p class="note">${esc(weekly().advice)}</p></section>
+    </div></div>`;
+  },
+  tasks(){
+    return `<section class="panel"><div class="head"><h3>今天，做一点点就很好</h3><small>${data.tasks.filter(t=>t.done).length}/${data.tasks.length} 完成</small></div>
+    <p class="muted">「每天」的任务隔天会自动重新开始，「一次」的任务完成后会收进日历。点击标签可以切换。</p>${taskRows()}${taskForm()}
+    <button class="text-btn" data-act="open-day" data-date="${addDays(todayKey(),-1)}">回看昨天的任务</button></section>`;
+  },
+  calendar(){
+    const [y,m]=calMonth.split('-').map(Number),ws=Number(data.settings.weekStart)||0,first=(new Date(y,m-1,1).getDay()-ws+7)%7,n=new Date(y,m,0).getDate(),today=todayKey();
+    const names=['日','一','二','三','四','五','六'];let cells='',doneSum=0,active=0;
+    for(let i=1;i<=n;i++){
+      const k=`${calMonth}-${pad(i)}`,d=day(k);doneSum+=d.count;if(d.count)active++;
+      const items=[...d.plans.map(p=>[p.text,typeColor(p.type),p.done]),...d.logged.map(x=>[x.name,'var(--accent)',true])];
+      cells+=`<button class="day heat-${d.count?Math.min(4,Math.ceil(d.count/2)):0} ${k===today?'is-today':''}" data-act="pick-day" data-date="${k}" aria-pressed="${k===calDate}" aria-label="${i}日，完成 ${d.count} 项，计划 ${d.plans.length} 项"><b>${i}</b><span class="day-items">${items.slice(0,2).map(([t,c,f])=>`<i class="${f?'fin':''}" style="--c:${c}">${esc(t)}</i>`).join('')}${items.length>2?`<em>+${items.length-2}</em>`:''}</span><span class="day-dots">${items.slice(0,3).map(([,c])=>`<i style="background:${c}"></i>`).join('')}</span></button>`;
+    }
+    const d=day(calDate),xp=d.logged.reduce((a,x)=>a+(Number(x.xp)||0),0);
+    return `<div class="cal-layout"><section class="panel"><div class="head cal-head"><h3>${y} 年 ${m} 月</h3><div class="btns"><button class="icon-btn" data-act="month" data-n="-1" aria-label="上个月">${icon('left')}</button><button class="secondary" data-act="cal-today">今天</button><button class="icon-btn" data-act="month" data-n="1" aria-label="下个月">${icon('right')}</button></div></div>
+      <div class="cal">${Array.from({length:7},(_,i)=>`<div class="wd">${names[(i+ws)%7]}</div>`).join('')}${'<div></div>'.repeat(first)}${cells}</div>
+      <p class="cal-sum">这个月完成 <b>${doneSum}</b> 项任务，行动了 <b>${active}</b> 天。颜色越深，完成越多。</p></section>
+    <section class="panel day-detail" id="day-detail"><div class="head"><div><h3>${fmtDate(calDate)}</h3><small>${calDate===today?'今天':calDate<today?'过去的记录':'未来的安排'}</small></div><input type="date" id="cal-date" value="${calDate}" aria-label="跳到日期"></div>
+      <h4>完成的任务 <span>${d.count}${xp?` · +${xp} XP`:''}</span></h4>
+      ${d.logged.map(x=>`<div class="row log"><span class="tick">${icon('check')}</span><span><b>${esc(x.name)}</b><small>${esc(x.category||'')}${x.goalId&&goalName(x.goalId)?` · ${esc(goalName(x.goalId))}`:''}</small></span></div>`).join('')}
+      ${d.unnamed>0?`<p class="muted">另有 ${d.unnamed} 项完成记录来自旧版本，当时没有保存任务名称。</p>`:''}${d.count?'':empty(calDate>today?'这一天还没到。':'这一天没有完成记录。')}
+      ${d.missed.length?`<h4>当天未完成 <span>${d.missed.length}</span></h4>${d.missed.map(x=>`<div class="row log missed"><span class="tick"></span><span><b>${esc(x.name)}</b><small>${esc(x.category||'')}</small></span></div>`).join('')}`:''}
+      <h4>计划安排 <span>${d.plans.filter(x=>x.done).length}/${d.plans.length}</span></h4>${d.plans.map((x,i)=>planRow(x,i,calDate)).join('')}
+      <form class="add-form" data-form="plan"><input id="np-text" required maxlength="160" placeholder="为这一天添加安排" aria-label="计划内容"><div class="add-options"><select id="np-type" aria-label="计划类型">${data.settings.planTypes.map(t=>option(t,t)).join('')}</select><select id="np-goal" aria-label="关联年度目标">${option('','不关联目标')}${data.goals.filter(g=>g.year===data.settings.year||g.year===Number(calDate.slice(0,4))).map(g=>option(g.id,g.name)).join('')}</select><button class="primary">添加安排</button></div></form>
+      <button class="text-btn" data-go="settings">自定义计划类型</button></section></div>`;
+  },
+  goals(){
+    goalYear=goalYear||data.settings.year;
+    const goals=yearGoals(goalYear),done=goals.filter(g=>g.progress>=100).length,avg=goals.length?Math.round(goals.reduce((a,g)=>a+g.progress,0)/goals.length):0;
+    const types=[...new Set([...data.settings.goalTypes,...goals.map(g=>g.type||'个人成长')])];
+    return `<section class="year-hero"><div class="year-pick"><button class="icon-btn" data-act="year" data-n="-1" aria-label="上一年">${icon('left')}</button><strong>${goalYear}</strong><button class="icon-btn" data-act="year" data-n="1" aria-label="下一年">${icon('right')}</button></div>
+      <div><h2>${goals.length?`${goals.length} 个目标，已实现 ${done} 个`:'这一年还没有目标'}</h2>${bar(avg)}<p>平均进度 ${avg}%${goalYear!==data.settings.year?` · <button class="text-btn" data-act="use-year">把 ${goalYear} 设为当前年度</button>`:''}</p></div><button class="primary" data-act="new-goal">新增目标</button></section>
+    ${goals.length?types.map(t=>{const g=goals.filter(x=>(x.type||'个人成长')===t);return g.length?`<section class="goal-group"><h3>${esc(t)}</h3><div class="goal-grid">${g.map(goalCard).join('')}</div></section>`:'';}).join(''):`<section class="panel">${empty('写下一个你真正想实现的目标。可以设定数字，例如「存款 10,000 元」或「运动 150 次」。')}</section>`}`;
+  },
+  vision(){
+    const p=data.profile,s=data.settings;
+    return `<section class="vision-cover ${p.coverPath||p.coverImg?'':'plain'}"><div><h2>${esc(s.year)}<br>${esc(s.title)}</h2><p>${esc(s.motto)}</p><button class="secondary" data-act="edit-cover">更换封面</button></div>${p.coverPath||p.coverImg?photo(p.coverPath,p.coverImg,p.coverX,p.coverY,'愿景封面'):''}</section>
+    <div class="vision-grid">${data.visionCards.map((c,i)=>`<article class="vision-card">${photo(c.imagePath,c.img,c.imageX,c.imageY,c.title)||`<div class="no-photo" style="--c:${TYPE_COLORS[i%8]}"><button class="secondary" data-act="edit-card" data-id="${c.id}">添加照片</button></div>`}<div><h3>${esc(c.title)}</h3><p>${esc(c.detail)}</p><div class="btns"><button class="text-btn" data-act="edit-card" data-id="${c.id}">编辑</button>${goalName(c.goalId)?`<button class="text-btn" data-act="edit-goal" data-id="${c.goalId}">查看目标</button>`:''}</div></div></article>`).join('')}
+    <button class="vision-add" data-act="edit-card">＋ 新增愿景</button></div>`;
+  },
+  reports(){
+    const w=weekly(),max=Math.max(1,...w.days.map(x=>x.count)),keys=Object.keys(data.reflections).filter(k=>String(data.reflections[k]||'').trim()).sort().reverse(),opts=[...new Set([monthKey(),refMonth,...keys])].sort().reverse(),linked=w.recent.filter(x=>x.goalId&&goalName(x.goalId)).reverse();
+    return `<div class="stats">${stat('近 7 天完成',w.days.reduce((a,x)=>a+x.count,0))}${stat('累计完成',totalDone())}${stat('累计经验',num(data.xp),'Lv.'+level())}${stat('最长连续',bestStreak()+' 天')}</div>
+    <p class="note">${esc(w.advice)}</p>
+    <div class="cols"><section class="panel"><div class="head"><h3>最近 7 天</h3></div><div class="week">${w.days.map(x=>`<button data-act="open-day" data-date="${x.key}" aria-label="${x.label} 完成 ${x.count} 项"><b>${x.count||''}</b><i style="height:${x.count/max*100}%"></i><small>${x.label}</small></button>`).join('')}</div></section>
+    <section class="panel"><div class="head"><h3>行动分布</h3></div>${w.counts.length?w.counts.map(x=>`<div class="mini-goal"><div><b>${x.name}</b><span>${x.count} 项</span></div>${bar(x.count/w.recent.length*100)}</div>`).join(''):empty('完成任务后，这里会显示你的行动分布。')}</section></div>
+    <div class="cols"><section class="panel"><div class="head"><h3>推进目标的行动</h3><small>最近 7 天</small></div>${linked.length?linked.map(x=>`<div class="row log"><span class="tick">${icon('check')}</span><span><b>${esc(x.name)}</b><small>${esc(goalName(x.goalId))} · ${esc(x.date)}</small></span></div>`).join(''):empty('添加任务时选择年度目标，完成后会显示在这里。')}</section>
+    <section class="panel"><div class="head"><h3>本周还没推进的目标</h3></div>${w.untouched.length?w.untouched.slice(0,4).map(g=>`<div class="row log"><span><b>${esc(g.name)}</b><small>${esc(g.nextAction||'安排一个最小的下一步')}</small></span></div>`).join(''):empty('没有遗漏，做得很好。')}</section></div>
+    <section class="panel"><div class="head"><h3>月度回顾</h3><select id="ref-month" aria-label="回顾月份">${opts.map(k=>option(k,k+(k===monthKey()?' · 本月':''),k===refMonth)).join('')}</select></div>
+      <textarea id="ref-text" rows="6" aria-label="月度回顾内容" placeholder="这个月我最骄傲的一件事是？我克服了什么？下个月想为自己做什么？">${esc(data.reflections[refMonth]||'')}</textarea>
+      <div class="btns"><button class="primary" data-act="save-ref">保存回顾</button>${data.reflections[refMonth]?'<button class="secondary" data-act="del-ref">删除这篇</button>':''}</div>
+      ${keys.length?`<h4>过往回顾 <span>${keys.length}</span></h4>${keys.map(k=>`<button class="row ref" data-act="open-ref" data-k="${esc(k)}"><span><b>${esc(k)}</b><small>${esc(data.reflections[k].slice(0,80))}</small></span></button>`).join('')}`:''}</section>`;
+  },
+  attributes(){return `<section class="panel"><p class="muted">分数会随你完成的任务累积。它不是对你的评价，而是成长记录。</p>${attrCards()}</section><section class="panel"><dl class="defs"><dt>事业力</dt><dd>工作推进、客户与专业能力</dd><dt>财务力</dt><dd>收入、储蓄与理财行动</dd><dt>健康力</dt><dd>运动、饮食与休息</dd><dt>成长力</dt><dd>学习新技能、阅读与练习</dd><dt>幸福力</dt><dd>自我照顾、关系与生活体验</dd><dt>社交力</dt><dd>主动沟通、建立连接</dd></dl></section>`;},
+  tree(){const s=stage(),next=STAGES[s+1];return `<section class="panel tree-page">${treeArt()}<h2>${STAGES[s][1]}</h2><p class="muted">Lv.${level()} · 累计 ${num(data.xp)} XP${next?` · 再 ${num(next[0]-data.xp)} XP 进入「${next[1]}」`:''}</p>${bar(levelPct())}<p class="muted">长成小树苗之后，每实现一个年度目标，树上就会多开一朵花。</p></section>`;},
+  wishes(){return `<section class="panel"><div class="head"><h3>把努力兑换成喜欢的生活</h3><strong class="coins">${data.coins} 金币</strong></div><p class="muted">金币是游戏内的奖励积分，不代表真实货币。</p>
+    ${data.wishes.map(w=>`<div class="row"><span class="wish-icon">${esc(w.icon||'🎁')}</span><span class="grow"><b>${esc(w.name)}</b><small>${num(w.cost)} 金币</small></span><button class="secondary" data-act="redeem" data-id="${w.id}">兑换</button><button class="icon-btn" data-act="del-wish" data-id="${w.id}" aria-label="删除心愿 ${esc(w.name)}">${icon('close')}</button></div>`).join('')||empty('还没有心愿。')}
+    <form class="add-form inline" data-form="wish"><input id="nw-name" required maxlength="80" placeholder="想奖励自己什么？" aria-label="心愿"><input id="nw-cost" type="number" min="1" required placeholder="金币" aria-label="所需金币"><button class="primary">添加心愿</button></form>
+    <h4>最近兑换</h4>${data.redeemed.length?data.redeemed.slice(-5).reverse().map(x=>`<div class="row log"><span><b>${esc(x.name)}</b><small>${esc(x.date||'')} · ${num(x.cost)} 金币</small></span></div>`).join(''):empty('还没有兑换记录，慢慢来。')}</section>`;},
+  badges(){
+    const n=c=>data.completionLog.filter(x=>x.category===c).length,t=totalDone();
+    const list=[['🌱','初次启程','完成第一项任务',t,1],['🔥','连续行动','连续成长 7 天',bestStreak(),7],['💬','勇敢开口','完成 5 项社交力任务',n('社交力'),5],['🏃','身体行动派','完成 20 项健康力任务',n('健康力'),20],['📚','持续学习','完成 30 项成长力任务',n('成长力'),30],['💼','专业推进','完成 30 项事业力任务',n('事业力'),30],['💰','财富播种者','完成 10 项财务力任务',n('财务力'),10],['🌟','说到做到','实现第一个年度目标',data.goals.filter(g=>g.progress>=100).length,1],['🌳','茁壮成长','累计 1,000 XP',data.xp,1000],['✨','百次行动','完成 100 项任务',t,100]];
+    return `<div class="badges">${list.map(([i,name,how,v,max])=>`<div class="panel badge ${v>=max?'got':''}"><span>${i}</span><b>${name}</b><small>${how}</small>${v>=max?'<em>已解锁</em>':`${bar(v/max*100)}<small>${num(Math.min(v,max))}/${num(max)}</small>`}</div>`).join('')}</div>`;
+  },
+  settings(){
+    const p=data.profile,s=data.settings;
+    return `<div class="cols"><div><section class="panel"><div class="head"><h3>个人资料</h3></div><div class="avatar-row"><span class="avatar big">${avatar()}</span><div class="btns"><label class="secondary file">更换头像<input type="file" accept="image/*" data-upload="avatar"></label>${p.avatarPath?'<button class="text-btn" data-act="rm-avatar">移除</button>':''}</div></div>
+      ${p.avatarPath?[['avatarZoom','缩放',100,250,100],['avatarX','左右',0,100,50],['avatarY','上下',0,100,50]].map(([k,l,a,b,d])=>`<label class="slider">${l}<input type="range" min="${a}" max="${b}" value="${p[k]??d}" data-avatar="${k}"></label>`).join(''):''}
+      <form data-form="profile"><label>显示名称<input id="pf-name" maxlength="40" value="${esc(p.name)}"></label><label>关于我<textarea id="pf-bio" rows="2" maxlength="180">${esc(p.bio)}</textarea></label><button class="primary">保存资料</button></form></section>
+      <section class="panel"><div class="head"><h3>账号</h3></div><p class="muted">已登录：${esc(user.email||'账户')}<br>每个账号都有自己独立的计划本、目标和照片。</p><button class="secondary" data-act="sign-out">退出登录</button></section>
+      <section class="panel"><div class="head"><h3>安装 App</h3></div><p class="muted">${isInstalled()?'你正在使用已安装的 Better-Me。':'安装到手机或电脑桌面，全屏打开，离线也能查看。'}</p>${isInstalled()?'':`<button class="primary" data-act="install">${icon('download')}安装 Better-Me</button>`}</section></div>
+    <div><section class="panel"><div class="head"><h3>我的计划本</h3></div><form data-form="planner"><div class="two"><label>当前年度<input id="st-year" type="number" min="2000" max="2100" required value="${s.year}"></label><label>一周从哪天开始<select id="st-week">${option(0,'星期日',s.weekStart==0)}${option(1,'星期一',s.weekStart==1)}</select></label></div><label>计划本标题<input id="st-title" maxlength="40" value="${esc(s.title)}"></label><label>给自己的一句话<input id="st-motto" maxlength="120" value="${esc(s.motto)}"></label><button class="primary">保存计划本</button></form>
+      <h4>主题颜色</h4><div class="themes">${Object.entries(THEMES).map(([k,[n,bg,ac]])=>`<button data-act="theme" data-k="${k}" aria-pressed="${s.theme===k}"><i style="background:linear-gradient(135deg,${bg} 50%,${ac} 50%)"></i>${n}</button>`).join('')}</div></section>
+      ${chipEditor('goalTypes','年度目标分类','例如：副业')}${chipEditor('planTypes','日历计划类型','例如：带孩子')}</div></div>`;
+  }
+};
+const chipEditor=(k,title,ph)=>`<section class="panel"><div class="head"><h3>${title}</h3></div><div class="chips">${data.settings[k].map((t,i)=>`<span class="chip">${k==='planTypes'?`<i class="dot" style="background:${typeColor(t)}"></i>`:''}${esc(t)}<button data-act="del-chip" data-k="${k}" data-i="${i}" aria-label="移除 ${esc(t)}">${icon('close')}</button></span>`).join('')}</div><form class="add-form inline" data-form="chip" data-k="${k}"><input id="chip-${k}" required maxlength="16" placeholder="${ph}" aria-label="新增${title}"><button class="secondary">添加</button></form></section>`;
+const photo=(path,img,x=50,y=50,alt='')=>path||img?`<img ${path?`data-storage-path="${esc(path)}"`:`src="${esc(img)}"`} alt="${esc(alt)}" style="object-position:${Number(x??50)}% ${Number(y??50)}%">`:'';
+function avatar(){
+  const p=data.profile;if(!p.avatarPath&&!p.avatarUrl)return p.name?esc([...p.name][0]):icon('user');
+  return `<img ${p.avatarPath?`data-storage-path="${esc(p.avatarPath)}"`:`src="${esc(p.avatarUrl)}"`} alt="" style="${avatarCrop()}">`;
+}
+function avatarCrop(){const p=data.profile,z=(p.avatarZoom||100)/100;return `transform:translate(${(50-(p.avatarX??50))*(z-1)*.5}%,${(50-(p.avatarY??50))*(z-1)*.5}%) scale(${z})`;}
+
+/* ---------- First visit ---------- */
+const STARTERS=[['存款','财务',10000,'元'],['运动','健康',150,'次'],['阅读','成长',12,'本书'],['旅行','旅行与体验',2,'次'],['学会一项新技能','成长','',''],['陪伴家人','爱情与家庭',50,'次']];
+const starterRow=([n,t,g,u]=['','个人成长','',''])=>`<div class="starter"><input class="s-name" maxlength="100" placeholder="目标名称" aria-label="目标名称" value="${esc(n)}"><select class="s-type" aria-label="分类">${GOAL_TYPES.map(x=>option(x,x,x===t)).join('')}</select><input class="s-target" type="number" min="0" step="any" placeholder="数字" aria-label="目标数字" value="${g}"><input class="s-unit" maxlength="12" placeholder="单位" aria-label="单位" value="${esc(u)}"><button type="button" class="icon-btn" data-act="rm-starter" aria-label="移除这个目标">${icon('close')}</button></div>`;
+function onboarding(){
+  const s=data.settings;
+  return `<form class="panel onboard" data-form="onboard"><h2>先把计划本变成你的</h2><p class="muted">之后都可以在设置里修改。</p>
+  <div class="two"><label>怎么称呼你？<input id="ob-name" required maxlength="40"></label><label>计划哪一年？<input id="ob-year" type="number" min="2000" max="2100" required value="${s.year}"></label></div>
+  <div class="two"><label>计划本标题<input id="ob-title" maxlength="40" value="${esc(s.title)}"></label><label>给自己的一句话<input id="ob-motto" maxlength="120" value="${esc(s.motto)}"></label></div>
+  <h4>这一年的目标</h4><p class="muted">选几个开始，或写自己的。有数字的目标会自动计算进度，没有数字也可以。</p>
+  <div class="chips">${STARTERS.map((x,i)=>`<button type="button" class="chip" data-act="starter" data-i="${i}">＋ ${x[0]}</button>`).join('')}<button type="button" class="chip" data-act="starter">＋ 自己写</button></div><div id="starters"></div>
+  <button class="primary wide">开始使用</button></form>`;
+}
+
+/* ---------- Install ---------- */
+let installEvent=null;
+const isInstalled=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function installBanner(){return isInstalled()||localStorage.getItem('better-me-install-hidden')?'':`<div class="install-banner"><img src="icons/icon.svg" alt="" width="40" height="40"><span><b>把 Better-Me 装到桌面</b><small>像 App 一样打开</small></span><button class="primary" data-act="install">安装</button><button class="icon-btn" data-act="hide-install" aria-label="不再显示">${icon('close')}</button></div>`;}
+async function install(){
+  if(installEvent){const e=installEvent;installEvent=null;e.prompt();await e.userChoice;return;}
+  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,android=/Android/.test(navigator.userAgent);
+  const steps=ios?['用 Safari 打开这个网页','点「分享」按钮','选择「添加到主屏幕」，再点「添加」']:android?['用 Chrome 打开这个网页','点右上角的「⋮」菜单','选择「安装应用」或「添加到主屏幕」']:['用 Chrome 或 Edge 打开这个网页','点地址栏右侧的安装图标，或在菜单中选择「安装 Better-Me」','Mac 的 Safari：选择「文件」里的「添加到程序坞」'];
+  openModal(`<h2>安装 Better-Me</h2><ol class="steps">${steps.map(s=>`<li>${s}</li>`).join('')}</ol><p class="muted">安装后请再登录一次，你的资料会自动同步过来。</p>`);
+}
+
+/* ---------- Dialogs ---------- */
+function openModal(html){
+  const el=document.createElement('div'),back=document.activeElement;el.className='modal-backdrop';
+  el.innerHTML=`<div class="modal" role="dialog" aria-modal="true" tabindex="-1"><button class="icon-btn close" data-close aria-label="关闭">${icon('close')}</button>${html}</div>`;
+  el.close=()=>{el.remove();back?.isConnected&&back.focus();};
+  el.addEventListener('mousedown',e=>{if(e.target===el)el.close();});
+  el.addEventListener('click',e=>{if(e.target.closest('[data-close]'))el.close();});
+  document.body.append(el);el.firstChild.focus();return el;
+}
+function authModal(){
+  const m=openModal(`<h2>登录 Better-Me</h2><p class="muted">每个账号都有自己的计划本和年度目标。</p><form id="auth-form"><label>电子邮件<input id="email" type="email" required autocomplete="email"></label><label>密码<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="至少 6 个字符"></label><div class="btns"><button class="primary" value="in">登录</button><button class="secondary" value="up">创建账号</button></div><p class="muted" id="auth-message" role="status"></p></form>`);
+  m.querySelector('form').addEventListener('submit',async e=>{
+    e.preventDefault();const up=e.submitter?.value==='up',msg=m.querySelector('#auth-message'),email=m.querySelector('#email').value.trim(),password=m.querySelector('#password').value;
+    msg.textContent='请稍候…';let r;
+    try{r=up?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email,password});}catch(err){r={error:err};}
+    msg.textContent=r.error?r.error.message:up&&!r.data.session?'请查看邮箱，完成验证后再登录。':'登录成功，正在读取资料…';
+  });
+}
+function goalModal(id){
+  const g=data.goals.find(x=>same(x.id,id))||{year:goalYear||data.settings.year,progress:0},isNew=!g.id,types=[...new Set([...data.settings.goalTypes,...(g.type?[g.type]:[])])];
+  const m=openModal(`<h2>${isNew?'新增':'编辑'}年度目标</h2><form><label>目标名称<input id="g-name" required maxlength="100" value="${esc(g.name)}"></label>
+  <div class="two"><label>分类<select id="g-type">${types.map(t=>option(t,t,t===g.type)).join('')}</select></label><label>年度<input id="g-year" type="number" min="2000" max="2100" required value="${g.year}"></label></div>
+  <div class="three"><label>目标数字（可选）<input id="g-target" type="number" min="0" step="any" value="${g.target||''}" placeholder="150"></label><label>单位<input id="g-unit" maxlength="12" value="${esc(g.unit)}" placeholder="次"></label><label>目前<input id="g-current" type="number" min="0" step="any" value="${g.current||0}"></label></div>
+  <label id="g-slider">完成进度 <b>${g.progress}%</b><input id="g-progress" type="range" min="0" max="100" value="${g.progress}"></label>
+  <label>说明<textarea id="g-detail" rows="2" maxlength="400">${esc(g.detail)}</textarea></label><label>下一步行动<input id="g-next" maxlength="160" value="${esc(g.nextAction)}"></label>
+  <div class="btns"><button class="primary">保存目标</button>${isNew?'':'<button type="button" class="danger" id="g-del">删除</button>'}</div></form>`);
+  const q=s=>m.querySelector(s),sync=()=>{const n=Number(q('#g-target').value)>0;q('#g-slider').hidden=n;q('#g-current').disabled=!n;q('#g-slider b').textContent=q('#g-progress').value+'%';};
+  sync();m.addEventListener('input',sync);
+  q('form').addEventListener('submit',e=>{
+    e.preventDefault();const name=q('#g-name').value.trim();if(!name)return;
+    Object.assign(g,{name,type:q('#g-type').value,year:Number(q('#g-year').value),detail:q('#g-detail').value.trim(),nextAction:q('#g-next').value.trim(),target:Number(q('#g-target').value)||0,unit:q('#g-unit').value.trim()});
+    setProgress(g,Number(q(isNumeric(g)?'#g-current':'#g-progress').value)||0);
+    if(isNew){g.id=newId();data.goals.push(g);}
+    goalYear=g.year;m.close();save();render();
+  });
+  q('#g-del')?.addEventListener('click',()=>{if(!confirm('确定删除这个年度目标吗？'))return;data.goals=data.goals.filter(x=>x!==g);m.close();save();render();});
+}
+// Edits a vision card, or the cover when `cover` is set.
+function photoModal(id,cover){
+  const p=data.profile,found=data.visionCards.find(x=>same(x.id,id)),c=cover?{imagePath:p.coverPath,img:p.coverImg,imageX:p.coverX,imageY:p.coverY}:{...found};let file=null,removed=false,blob=null;
+  const m=openModal(`<h2>${cover?'愿景封面':found?'编辑愿景':'新增愿景'}</h2><form><div class="photo-edit">${photo(c.imagePath,c.img,c.imageX,c.imageY,'')||'<span>还没有照片</span>'}</div><div class="btns"><label class="secondary file">选择照片<input type="file" accept="image/*" id="c-file"></label><button type="button" class="text-btn" id="c-rm">移除照片</button></div>
+  <div class="two"><label class="slider">左右<input type="range" min="0" max="100" id="c-x" value="${c.imageX??50}"></label><label class="slider">上下<input type="range" min="0" max="100" id="c-y" value="${c.imageY??50}"></label></div>
+  ${cover?'':`<label>标题<input id="c-title" required maxlength="60" value="${esc(c.title)}"></label><label>我想要的画面<textarea id="c-detail" rows="3" maxlength="400">${esc(c.detail)}</textarea></label><label>关联年度目标<select id="c-goal">${option('','不关联')}${data.goals.map(g=>option(g.id,`${g.year} · ${g.name}`,same(g.id,c.goalId))).join('')}</select></label>`}
+  <div class="btns"><button class="primary">保存</button>${found&&!cover?'<button type="button" class="danger" id="c-del">删除愿景</button>':''}</div></form>`);
+  const q=s=>m.querySelector(s),box=q('.photo-edit');hydrate(m);
+  const place=()=>{const i=box.querySelector('img');if(i)i.style.objectPosition=`${q('#c-x').value}% ${q('#c-y').value}%`;};
+  q('#c-x').addEventListener('input',place);q('#c-y').addEventListener('input',place);
+  q('#c-file').addEventListener('change',e=>{file=e.target.files[0]||null;if(!file)return;removed=false;if(blob)URL.revokeObjectURL(blob);blob=URL.createObjectURL(file);box.innerHTML=`<img src="${blob}" alt="">`;place();});
+  q('#c-rm').addEventListener('click',()=>{file=null;removed=true;box.innerHTML='<span>还没有照片</span>';});
+  q('form').addEventListener('submit',async e=>{
+    e.preventDefault();const btn=q('.primary');btn.disabled=true;let path=removed?'':c.imagePath||'';const uid=user?.id;
+    if(file){path=await uploadImage(file,cover?'vision-cover':'vision-'+(found?.id||'new'));if(user?.id!==uid)return;if(!path){btn.disabled=false;return;}}
+    const img=removed||file?'':c.img||'',x=Number(q('#c-x').value),y=Number(q('#c-y').value);
+    if(cover)Object.assign(data.profile,{coverPath:path,coverImg:img,coverX:x,coverY:y});
+    else{
+      // Look the card up again: a sync during the upload may have replaced the data.
+      let t=data.visionCards.find(v=>same(v.id,id));if(!t){t={id:newId()};data.visionCards.push(t);}
+      Object.assign(t,{title:q('#c-title').value.trim(),detail:q('#c-detail').value.trim(),goalId:Number(q('#c-goal').value)||null,imagePath:path,img,imageX:x,imageY:y});
+    }
+    m.close();save();render();
+  });
+  q('#c-del')?.addEventListener('click',()=>{if(!confirm('确定删除这个愿景吗？'))return;data.visionCards=data.visionCards.filter(v=>!same(v.id,id));m.close();save();render();});
+}
+function moreModal(){
+  const m=openModal(`<h2>更多</h2><div class="more-grid">${Object.keys(PAGES).filter(k=>!TABS.includes(k)).map(k=>`<button data-go="${k}" data-close>${icon(PAGES[k][1])}${PAGES[k][0]}</button>`).join('')}</div>`);m.classList.add('sheet');
+}
+
+/* ---------- Photos ---------- */
+async function uploadImage(file,label){
+  if(!file.type.startsWith('image/')){toast('请选择图片文件。');return null;}
+  if(file.size>8*1024*1024){toast('图片请小于 8MB。');return null;}
+  const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg',path=`${user.id}/${label}-${Date.now()}.${ext}`;
+  let error;try{({error}=await sb.storage.from(MEDIA_BUCKET).upload(path,file,{upsert:true,contentType:file.type}));}catch(e){error=e;}
+  if(error){toast('照片上传失败：'+error.message);return null;}
+  return path;
+}
+const signed=new Map();
+async function hydrate(root=document){
+  await Promise.all([...root.querySelectorAll('img[data-storage-path]:not([src])')].map(async n=>{
+    const path=n.dataset.storagePath;let s=signed.get(path);
+    if(!s||s.until<Date.now()){
+      try{const {data:r}=await sb.storage.from(MEDIA_BUCKET).createSignedUrl(path,3600);if(!r?.signedUrl)return;s={url:r.signedUrl,until:Date.now()+50*60e3};signed.set(path,s);}catch(e){return;}
+    }
+    n.src=s.url;
+  }));
+}
+
+/* ---------- Rendering ---------- */
+let renderedPage='';
+function render(){
+  const ready=!!user&&loaded,s=ready?data.settings:{year:'Better-Me',title:'',theme:'cream'},setup=ready&&!s.onboarded;
+  document.body.classList.toggle('locked',!ready||setup);
+  document.documentElement.dataset.theme=THEMES[s.theme]?s.theme:'cream';
+  document.querySelector('meta[name=theme-color]').content=(THEMES[s.theme]||THEMES.cream)[1];
+  $('brand-year').textContent=s.year;$('brand-title').textContent=s.title;
+  document.title=ready?`${s.year} ${s.title}`:'Better-Me';
+  $('today').textContent=fmtDate(todayKey());
+  const c=$('content');
+  if(!ready){
+    renderedPage='';$('page-title').textContent='';
+    c.innerHTML=user&&!loadFailed||!authChecked?'<div class="gate"><p class="muted">正在打开你的计划本…</p></div>'
+      :user?'<div class="gate"><h2>暂时读不到你的资料</h2><p>请检查网络后再试。为了保护云端资料，读取成功前不会做任何修改。</p><button class="primary" data-act="retry">重试</button></div>'
+      :`<div class="gate"><img src="icons/icon.svg" alt="" width="84" height="84"><h2>把想要的一年，<br>过成每一天。</h2><p>每日任务、日历回顾和年度目标，都在你自己的计划本里。</p><div class="btns"><button class="primary" data-act="login">登录 / 创建账号</button>${isInstalled()?'':'<button class="secondary" data-act="install">安装 App</button>'}</div></div>`;
+    return;
+  }
+  // A half-typed entry survives a re-render of the same page.
+  const typed=renderedPage===page?[...c.querySelectorAll('.add-form [id]')].filter(x=>'value' in x).map(x=>[x.id,x.value]):[];
+  $('page-title').textContent=setup?'欢迎':PAGES[page][0];
+  c.innerHTML=setup?onboarding():VIEWS[page]();renderedPage=setup?'':page;
+  typed.forEach(([id,v])=>{const el=$(id);if(el&&(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===v)))el.value=v;});
+  syncContribution();
+  $('side-avatar').innerHTML=avatar();$('side-name').textContent=data.profile.name||'我的成长旅程';
+  $('nav').innerHTML=Object.entries(PAGES).map(([k,[t,i]])=>`<button data-go="${k}" ${k===page?'aria-current="page"':''}>${icon(i)}${t}</button>`).join('');
+  $('tabbar').innerHTML=TABS.map(k=>`<button data-go="${k}" ${k===page?'aria-current="page"':''}>${icon(PAGES[k][1])}${({home:'首页',tasks:'任务',calendar:'日历',goals:'目标'})[k]}</button>`).join('')+`<button data-act="more" ${TABS.includes(page)?'':'aria-current="page"'}>${icon('more')}更多</button>`;
+  const link=document.querySelector('.install-link');link.hidden=isInstalled();link.innerHTML=icon('download')+'安装 App';
+  hydrate();
+}
+function go(p){if(!PAGES[p])return;page=p;if(location.hash!=='#'+p)history.pushState(null,'','#'+p);render();scrollTo(0,0);}
+function pickDay(k){if(!k)return;calDate=k;calMonth=k.slice(0,7);}
+function syncContribution(reset){
+  const sel=$('nt-goal');if(!sel)return;const g=data.goals.find(x=>same(x.id,sel.value));
+  $('nt-contrib').hidden=!g;$('nt-unit').textContent=g?unitOf(g):'';if(reset)$('nt-amount').value=g&&!isNumeric(g)?0:1;
+}
+
+/* ---------- Events ---------- */
+const byId=(list,id)=>data[list].find(x=>same(x.id,id));
+const commit=()=>{save();render();};
+const ACTIONS={
+  login:authModal,install,more:moreModal,retry(){loadFailed=false;render();load();},
+  'hide-install'(){localStorage.setItem('better-me-install-hidden','1');render();},
+  async 'sign-out'(){
+    if(dirty)await push();
+    if(dirty&&!confirm('还有修改没有同步到云端，退出后会丢失。确定退出吗？'))return;
+    const key=cacheKey();
+    let error;try{({error}=await sb.auth.signOut({scope:'local'}));}catch(e){error=e;}
+    if(error){toast('退出失败：'+error.message);return;}
+    localStorage.removeItem(key);signed.clear();setUser(null);
+  },
+  repeat(b){const t=byId('tasks',b.dataset.id);t.repeat=t.repeat==='once'?'daily':'once';commit();},
+  'del-task'(b){const t=byId('tasks',b.dataset.id);if(!confirm(t.done?'删除这个任务？今天的完成记录和 XP 也会撤回，过去的记录会保留。':'删除这个任务？过去的完成记录会保留。'))return;if(t.done)setTaskDone(t,false);data.tasks=data.tasks.filter(x=>x!==t);commit();},
+  'pick-day'(b){pickDay(b.dataset.date);render();if(innerWidth<1100)$('day-detail').scrollIntoView({behavior:'smooth',block:'start'});else document.querySelector(`.day[data-date="${calDate}"]`)?.focus();},
+  'open-day'(b){pickDay(b.dataset.date);go('calendar');if(innerWidth<1100)$('day-detail').scrollIntoView();},
+  month(b){const [y,m]=calMonth.split('-').map(Number);calMonth=dateKey(new Date(y,m-1+Number(b.dataset.n),1)).slice(0,7);render();},
+  'cal-today'(){pickDay(todayKey());render();},
+  'del-plan'(b){const k=b.dataset.date;if(!confirm('删除这项安排？'))return;data.planner[k].splice(Number(b.dataset.i),1);if(!data.planner[k].length)delete data.planner[k];commit();},
+  year(b){goalYear+=Number(b.dataset.n);render();},
+  'use-year'(){data.settings.year=goalYear;commit();},
+  'new-goal'(){goalModal();},'edit-goal'(b){goalModal(b.dataset.id);},
+  'edit-card'(b){photoModal(b.dataset.id);},'edit-cover'(){photoModal(null,true);},
+  redeem(b){const w=byId('wishes',b.dataset.id);if(data.coins<w.cost){toast(`还差 ${num(w.cost-data.coins)} 金币，继续加油！`);return;}if(!confirm(`确定兑换「${w.name}」？`))return;data.coins-=w.cost;data.redeemed.push({name:w.name,cost:w.cost,date:todayKey()});commit();},
+  'del-wish'(b){if(!confirm('删除这个心愿？'))return;data.wishes=data.wishes.filter(x=>!same(x.id,b.dataset.id));commit();},
+  'save-ref'(){const v=$('ref-text').value.trim();if(!v){toast('内容为空，还没有保存。');return;}data.reflections[refMonth]=v;commit();toast(refMonth+' 回顾已保存。');},
+  'del-ref'(){if(!confirm(`确定删除 ${refMonth} 的回顾吗？删除后无法恢复。`))return;delete data.reflections[refMonth];commit();},
+  'open-ref'(b){refMonth=b.dataset.k;render();$('ref-text').scrollIntoView({behavior:'smooth',block:'center'});},
+  theme(b){data.settings.theme=b.dataset.k;commit();},
+  'rm-avatar'(){delete data.profile.avatarPath;commit();},
+  'del-chip'(b){const l=data.settings[b.dataset.k];if(l.length<2){toast('至少保留一个分类。');return;}l.splice(Number(b.dataset.i),1);commit();},
+  starter(b){const i=b.dataset.i;$('starters').insertAdjacentHTML('beforeend',starterRow(i===undefined?undefined:STARTERS[i]));if(i!==undefined)b.hidden=true;$('starters').lastElementChild.querySelector('input').focus();},
+  'rm-starter'(b){b.closest('.starter').remove();}
+};
+const FORMS={
+  task(){
+    const name=$('nt-name').value.trim();if(!name)return;const goalId=Number($('nt-goal').value)||null;
+    data.tasks.push({id:newId(),name,category:$('nt-cat').value,xp:10,done:false,repeat:$('nt-repeat').value,goalId,goalContribution:goalId?Math.max(0,Number($('nt-amount').value)||0):0,appliedGoalContribution:0});
+    $('nt-name').value='';commit();$('nt-name').focus();
+  },
+  plan(){
+    const text=$('np-text').value.trim();if(!text)return;
+    (data.planner[calDate]=data.planner[calDate]||[]).push({text,type:$('np-type').value,goalId:Number($('np-goal').value)||null,done:false});
+    $('np-text').value='';commit();$('np-text').focus();
+  },
+  wish(){const name=$('nw-name').value.trim(),cost=Number($('nw-cost').value);if(!name||!(cost>0))return;data.wishes.push({id:newId(),name,cost,icon:'🎁'});$('nw-name').value=$('nw-cost').value='';commit();},
+  'log-goal'(f){const g=byId('goals',f.dataset.id),n=Number(f.querySelector('input').value);if(!n)return;setProgress(g,progressValue(g)+n);commit();toast(`${g.name}：${num(g.current)} / ${num(g.target)} ${g.unit||''}`);},
+  profile(){data.profile.name=$('pf-name').value.trim();data.profile.bio=$('pf-bio').value.trim();commit();toast('个人资料已保存。');},
+  planner(){Object.assign(data.settings,{year:Number($('st-year').value),title:$('st-title').value.trim()||'BETTER ME',motto:$('st-motto').value.trim(),weekStart:Number($('st-week').value)});goalYear=null;commit();toast('计划本已更新。');},
+  chip(f){const k=f.dataset.k,i=f.querySelector('input'),v=i.value.trim();if(!v)return;if(data.settings[k].includes(v)){toast('这个分类已经有了。');return;}data.settings[k].push(v);i.value='';commit();},
+  onboard(f){
+    const year=Number($('ob-year').value);data.profile.name=$('ob-name').value.trim();
+    Object.assign(data.settings,{year,title:$('ob-title').value.trim()||'BETTER ME',motto:$('ob-motto').value.trim(),onboarded:true});
+    f.querySelectorAll('.starter').forEach(r=>{const v=c=>r.querySelector(c).value.trim(),name=v('.s-name');if(name)data.goals.push({id:newId(),name,type:v('.s-type'),target:Number(v('.s-target'))||0,unit:v('.s-unit'),current:0,progress:0,year,detail:''});});
+    save();go('home');
+  }
+};
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');if(g){go(g.dataset.go);return;}
+  const a=e.target.closest('[data-act]');if(a)ACTIONS[a.dataset.act]?.(a);
+});
+document.addEventListener('submit',e=>{const f=e.target.closest('[data-form]');if(f){e.preventDefault();FORMS[f.dataset.form](f);}});
+document.addEventListener('input',e=>{const k=e.target.dataset.avatar;if(k){data.profile[k]=Number(e.target.value);document.querySelectorAll('.avatar img').forEach(i=>i.style.cssText=avatarCrop());}});
+document.addEventListener('change',async e=>{
+  const el=e.target,d=el.dataset;
+  if(d.task){if(rollover()){toast('新的一天开始了，任务已更新。');commit();return;}const t=byId('tasks',d.task);if(t){setTaskDone(t,el.checked);commit();document.querySelector(`[data-task="${t.id}"]`)?.focus();}}
+  else if(d.plan){const x=data.planner[d.date]?.[Number(d.plan)];if(x){x.done=el.checked;commit();}}
+  else if(d.avatar)save();
+  else if(d.upload==='avatar'&&el.files[0]){const uid=user.id,path=await uploadImage(el.files[0],'avatar');if(path&&user?.id===uid){data.profile.avatarPath=path;delete data.profile.avatarUrl;commit();}}
+  else if(el.id==='nt-goal')syncContribution(true);
+  else if(el.id==='cal-date'&&el.value){pickDay(el.value);render();}
+  else if(el.id==='ref-month'){refMonth=el.value;render();}
+});
+document.addEventListener('keydown',e=>{
+  const m=[...document.querySelectorAll('.modal-backdrop')].pop();if(!m)return;
+  if(e.key==='Escape')m.close();
+  if(e.key==='Tab'){
+    const f=[...m.querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled&&x.offsetParent),a=document.activeElement;
+    if(e.shiftKey&&(a===f[0]||a===m.firstChild)){e.preventDefault();f.at(-1).focus();}else if(!e.shiftKey&&a===f.at(-1)){e.preventDefault();f[0].focus();}
+  }
+});
+const hashPage=()=>PAGES[location.hash.slice(1)]?location.hash.slice(1):'home';
+addEventListener('popstate',()=>{page=hashPage();render();});
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
+addEventListener('appinstalled',()=>{installEvent=null;toast('已安装，可以从桌面打开 Better-Me 了。');});
+document.addEventListener('visibilitychange',refresh);
+addEventListener('online',()=>{loadFailed=false;load();});
+addEventListener('offline',()=>{if(user)setSync('离线 · 已存在本机');});
+setInterval(()=>{if(loaded&&data.taskDate!==todayKey())refresh();},30000);
+
+/* ---------- Start ---------- */
+page=hashPage();
+if(!navigator.onLine&&storedUser())setUser(storedUser());else render();
+// Deferred: Supabase must not be called from inside its own auth callback.
+sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigator.onLine&&event!=='SIGNED_OUT'&&user)return;setUser(session?.user||null);},0));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);

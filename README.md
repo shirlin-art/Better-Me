@@ -1,22 +1,26 @@
-# 2027 Becoming Her — Web App MVP
+# Better-Me
 
-A responsive, cloud-ready personal growth game dashboard.
+A personal growth planner: daily tasks, a calendar that remembers every past day, yearly targets, a vision board and monthly reflections. It is a static site with Supabase accounts, and it can be installed as an app.
+
+## Install as an app
+- **iPhone / iPad:** open the site in Safari → Share → Add to Home Screen.
+- **Android:** open it in Chrome → 安装 (or ⋮ → Install app).
+- **Computer:** Chrome or Edge → install icon in the address bar. Mac Safari → File → Add to Dock.
+
+Installed copies pick up new versions the next time they open online.
+
+## How it works
+- Each account has its own planner, stored as one JSON payload in `growth_profiles`, protected by row-level security. New accounts go through a short set-up and start with neutral content.
+- **Daily tasks** reopen each day. One-off tasks leave the list once done. Completed and missed tasks stay visible in the calendar.
+- **Yearly targets** belong to a year and can have a number and unit (e.g. 150 次), or a simple percentage.
+- **个人设置** customises the year, title, motto, theme, first day of the week, target categories and plan types.
+- Edits made offline are kept on the device and sent when the connection returns.
+
+## Files
+`index.html`, `style.css`, `app.js` (the app) · `manifest.webmanifest`, `sw.js`, `icons/` (installable app and offline) · `vendor/supabase.js` (supabase-js 2.121.0, MIT) · `schema.sql` (database table and policies)
 
 ## Run locally
-Open `index.html` in a modern browser. Without Supabase credentials, progress is stored in that browser only.
+`python3 -m http.server` in this folder, then open http://localhost:8000. A service worker needs `localhost` or HTTPS.
 
-## Enable cross-device cloud sync
-1. Create a project at https://supabase.com.
-2. In Supabase Dashboard, open SQL Editor and run the contents of `schema.sql`.
-3. In Project Settings > API, copy the Project URL and anon/public key. Never use the `service_role` key in a browser app.
-4. Open the app > 云端设置, paste the URL and anon/public key, and connect.
-5. Use 登录 / 同步 to create an account or sign in. Use the same account on each device.
-
-## Publish with GitHub Pages
-Create a GitHub repository, upload `index.html`, `style.css`, `app.js`, `schema.sql`, and `README.md` to the repository root. In Settings > Pages, deploy from the `main` branch and `/ (root)`.
-
-## MVP notes
-- Data model is stored per authenticated user in one JSONB payload row, protected by row-level security.
-- Current version includes task check-offs, XP, coins, attribute points, goals, wishes, badges, calendar and reports.
-- Reflection notes are currently device-local; a future iteration should move them into the synced payload.
-- Streak calculation and detailed report analytics are intentionally basic in this first prototype.
+## Publish
+GitHub Pages: Settings → Pages → deploy from `main`, `/ (root)`. The Supabase URL and publishable key are at the top of `app.js`; never put a `service_role` key there. The site's address must be in Supabase → Authentication → URL Configuration for sign-up emails to return to it.

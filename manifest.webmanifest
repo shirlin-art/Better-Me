@@ -1,0 +1,21 @@
+{
+  "name": "Better-Me 成长计划",
+  "short_name": "Better-Me",
+  "description": "每日任务、日历回顾与年度目标。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f0e8",
+  "theme_color": "#f7f0e8",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "每日任务", "url": "./#tasks", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "成长日历", "url": "./#calendar", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}
