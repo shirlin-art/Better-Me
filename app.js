@@ -388,7 +388,7 @@ function onboarding(){
   const s=data.settings;
   return `<form class="panel onboard" data-form="onboard"><h2>先把计划本变成你的</h2><p class="muted">之后都可以在设置里修改。</p>
   <div class="two"><label>怎么称呼你？<input id="ob-name" required maxlength="40"></label><label>计划哪一年？<input id="ob-year" type="number" min="2000" max="2100" required value="${s.year}"></label></div>
-  <div class="two"><label>计划本标题<input id="ob-title" maxlength="40" value="${esc(s.title)}"></label><label>给自己的一句话<input id="ob-motto" maxlength="120" value="${esc(s.motto)}"></label></div>
+  <div class="two stack"><label>计划本标题<input id="ob-title" maxlength="40" value="${esc(s.title)}"></label><label>给自己的一句话<input id="ob-motto" maxlength="120" value="${esc(s.motto)}"></label></div>
   <h4>这一年的目标</h4><p class="muted">选几个开始，或写自己的。有数字的目标会自动计算进度，没有数字也可以。</p>
   <div class="chips">${STARTERS.map((x,i)=>`<button type="button" class="chip" data-act="starter" data-i="${i}">＋ ${x[0]}</button>`).join('')}<button type="button" class="chip" data-act="starter">＋ 自己写</button></div><div id="starters"></div>
   <button class="primary wide">开始使用</button></form>`;
