@@ -12,7 +12,7 @@ const PLAN_TYPES=['计划','工作','运动','学习','生活'];
 const THEMES={cream:['奶油','#f7f0e8','#54755f'],ocean:['海盐','#edf3f5','#3f6f86'],rose:['玫瑰','#faeeed','#a5566a'],lavender:['薰衣草','#f2eff8','#6b5c99']};
 const TYPE_COLORS=['#5b8a72','#4f7ea3','#cf7a5c','#8a6fb0','#c29a3a','#b85f7f','#4d9a9a','#8b7a68'];
 const PAGES={
-  home:['我的世界','home'],tasks:['每日任务','check'],calendar:['成长日历','calendar'],goals:['年度目标','target'],
+  home:['我的世界','home'],tasks:['每日任务','check'],gratitude:['感恩日记','heart'],calendar:['成长日历','calendar'],goals:['年度目标','target'],
   vision:['我的远景板','image'],reports:['成长报告','chart'],attributes:['人生属性','gem'],tree:['我的成长树','tree'],
   wishes:['心愿商店','gift'],badges:['成就徽章','medal'],settings:['个人设置','settings']
 };
@@ -58,7 +58,7 @@ let toastTimer;
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3200);}
 
 /* ---------- Data model ---------- */
-const emptyData=()=>({tasks:[],goals:[],wishes:[],visionCards:[],planner:{},completionLog:[],missedLog:{},reflections:{},history:{},redeemed:[],
+const emptyData=()=>({tasks:[],goals:[],wishes:[],visionCards:[],gratitude:{},planner:{},completionLog:[],missedLog:{},reflections:{},history:{},redeemed:[],
   xp:0,coins:0,streak:0,attributes:Object.fromEntries(ATTRS.map(a=>[a,0])),profile:{name:''},settings:null});
 
 const defaultSettings=()=>{const d=new Date();return {year:d.getFullYear()+(d.getMonth()>=10?1:0),title:'BETTER ME',motto:'今天比昨天前进一点，就已经在成长了。',theme:'cream',language:'zh',weekStart:0,goalTypes:[...GOAL_TYPES],planTypes:[...PLAN_TYPES],onboarded:false};};
@@ -93,7 +93,7 @@ function upgradeLegacy(d){
 function normalize(raw){
   const d={...emptyData(),...raw};
   for(const k of ['tasks','goals','wishes','visionCards','completionLog','redeemed'])if(!Array.isArray(d[k]))d[k]=[];
-  for(const k of ['planner','missedLog','reflections','history','attributes','profile'])if(!d[k]||typeof d[k]!=='object')d[k]={};
+  for(const k of ['planner','missedLog','reflections','history','attributes','profile','gratitude'])if(!d[k]||typeof d[k]!=='object')d[k]={};
   if(!d.settings)upgradeLegacy(d);
   d.settings={...defaultSettings(),...d.settings};
   // Photos used to ship with the site; they are now only in each account's private storage.
@@ -339,6 +339,16 @@ const VIEWS={
     <div class="vision-grid">${data.visionCards.map((c,i)=>`<article class="vision-card">${photo(c.imagePath,c.imageX,c.imageY,c.title)||`<div class="no-photo" style="--c:${TYPE_COLORS[i%8]}"><button class="secondary" data-act="edit-card" data-id="${c.id}">添加照片</button></div>`}<div><h3>${esc(c.title)}</h3><p>${esc(c.detail)}</p><div class="btns"><button class="text-btn" data-act="edit-card" data-id="${c.id}">编辑</button>${goalName(c.goalId)?`<button class="text-btn" data-act="edit-goal" data-id="${c.goalId}">查看目标</button>`:''}</div></div></article>`).join('')}
     <button class="vision-add" data-act="edit-card">＋ 新增愿景</button></div>`;
   },
+  gratitude(){
+    const saved=data.gratitude[todayKey()]||[];
+    const history=Object.keys(data.gratitude).filter(k=>Array.isArray(data.gratitude[k])&&data.gratitude[k].length).sort().reverse();
+    return `<section class="panel"><div class="head"><h3>今天，感恩五件事</h3><small>${saved.filter(x=>String(x||'').trim()).length}/5</small></div>
+      <p class="muted">可以是任何事情：一个人、一件小事、一份礼物、一段经历，也可以是自己的身体、心情、勇气或内在力量。没有大小之分，真实就好。</p>
+      <form data-form="gratitude"><label>今天的感恩记录 <small class="muted">每一行写一件事，至少五件</small><textarea id="gratitude-text" rows="9" placeholder="1. 感恩今天身体健康，有力气完成事情。&#10;2. 感恩有人关心我。&#10;3. 感恩一顿温暖的饭。&#10;4. 感恩自己愿意学习和成长。&#10;5. 感恩今天给自己的一点时间。">${esc(saved.join('\n'))}</textarea></label>
+      <button class="primary">保存今天的感恩日记</button></form>
+      <p class="note">小提醒：写下五件就很好，不需要刻意正面，也不必和别人比较。</p></section>
+      ${history.length?'<section class="panel"><div class="head"><h3>感恩足迹</h3><small>'+history.length+' 天有记录</small></div>'+history.map(k=>`<div class="row log"><span class="grow"><b>${esc(k)}</b><small>${data.gratitude[k].length} 件感恩的事</small></span><button class="text-btn" data-act="open-gratitude" data-date="${esc(k)}">查看</button></div>`).join('')+'</section>':''}`;
+  },
   reports(){
     const w=weekly(),max=Math.max(1,...w.days.map(x=>x.count)),keys=Object.keys(data.reflections).filter(k=>String(data.reflections[k]||'').trim()).sort().reverse(),opts=[...new Set([monthKey(),refMonth,...keys])].sort().reverse(),linked=w.recent.filter(x=>x.goalId&&goalName(x.goalId)).reverse();
     return `<div class="stats">${stat('近 7 天完成',w.days.reduce((a,x)=>a+x.count,0))}${stat('累计完成',totalDone())}${stat('累计经验',num(data.xp),'Lv.'+level())}${stat('最长连续',bestStreak()+' 天')}</div>
@@ -575,6 +585,7 @@ const ACTIONS={
   'edit-card'(b){photoModal(b.dataset.id);},'edit-cover'(){photoModal(null,true);},
   redeem(b){const w=byId('wishes',b.dataset.id);if(data.coins<w.cost){toast(`还差 ${num(w.cost-data.coins)} 金币，继续加油！`);return;}if(!confirm(`确定兑换「${w.name}」？`))return;data.coins-=w.cost;data.redeemed.push({name:w.name,cost:w.cost,date:todayKey()});commit();},
   'del-wish'(b){if(!confirm('删除这个心愿？'))return;data.wishes=data.wishes.filter(x=>!same(x.id,b.dataset.id));commit();},
+  'open-gratitude'(b){const k=b.dataset.date;const items=data.gratitude[k]||[];openModal(`<h2>${esc(k)} · 感恩日记</h2><ol>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`);},
   'save-ref'(){const v=$('ref-text').value.trim();if(!v){toast('内容为空，还没有保存。');return;}data.reflections[refMonth]=v;commit();toast(refMonth+' 回顾已保存。');},
   'del-ref'(){if(!confirm(`确定删除 ${refMonth} 的回顾吗？删除后无法恢复。`))return;delete data.reflections[refMonth];commit();},
   'open-ref'(b){refMonth=b.dataset.k;render();$('ref-text').scrollIntoView({behavior:'smooth',block:'center'});},
@@ -585,6 +596,11 @@ const ACTIONS={
   'rm-starter'(b){b.closest('.starter').remove();}
 };
 const FORMS={
+  gratitude(){
+    const lines=$('gratitude-text').value.split('\n').map(x=>x.trim()).filter(Boolean);
+    if(lines.length<5){toast('再写几件吧，至少记录五件感恩的事。');return;}
+    data.gratitude[todayKey()]=lines;commit();toast('今天的五件感恩已保存。');
+  },
   task(){
     const name=$('nt-name').value.trim();if(!name)return;const goalId=Number($('nt-goal').value)||null;
     data.tasks.push({id:newId(),name,category:$('nt-cat').value,xp:10,done:false,repeat:$('nt-repeat').value,goalId,goalContribution:goalId?Math.max(0,Number($('nt-amount').value)||0):0,appliedGoalContribution:0});
