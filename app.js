@@ -44,7 +44,9 @@ const dateKey=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d
 const todayKey=()=>dateKey(),monthKey=()=>todayKey().slice(0,7);
 const parseKey=k=>new Date(k+'T12:00:00');
 const addDays=(k,n)=>{const d=parseKey(k);d.setDate(d.getDate()+n);return dateKey(d);};
-const fmtDate=k=>new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',weekday:'long'}).format(parseKey(k));
+const getLanguage=()=>['zh','en','ms'].includes(data?.settings?.language)?data.settings.language:'zh';
+const getLocale=()=>({zh:'zh-CN',en:'en-MY',ms:'ms-MY'})[getLanguage()];
+const fmtDate=k=>new Intl.DateTimeFormat(getLocale(),{month:'long',day:'numeric',weekday:'long'}).format(parseKey(k));
 const num=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const same=(a,b)=>Number(a)===Number(b);
@@ -59,7 +61,7 @@ function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show')
 const emptyData=()=>({tasks:[],goals:[],wishes:[],visionCards:[],planner:{},completionLog:[],missedLog:{},reflections:{},history:{},redeemed:[],
   xp:0,coins:0,streak:0,attributes:Object.fromEntries(ATTRS.map(a=>[a,0])),profile:{name:''},settings:null});
 
-const defaultSettings=()=>{const d=new Date();return {year:d.getFullYear()+(d.getMonth()>=10?1:0),title:'BETTER ME',motto:'今天比昨天前进一点，就已经在成长了。',theme:'cream',weekStart:0,goalTypes:[...GOAL_TYPES],planTypes:[...PLAN_TYPES],onboarded:false};};
+const defaultSettings=()=>{const d=new Date();return {year:d.getFullYear()+(d.getMonth()>=10?1:0),title:'BETTER ME',motto:'今天比昨天前进一点，就已经在成长了。',theme:'cream',language:'zh',weekStart:0,goalTypes:[...GOAL_TYPES],planTypes:[...PLAN_TYPES],onboarded:false};};
 
 function newUserData(){
   const d=emptyData();
@@ -368,7 +370,7 @@ const VIEWS={
       <form data-form="profile"><label>显示名称<input id="pf-name" maxlength="40" value="${esc(p.name)}"></label><label>关于我<textarea id="pf-bio" rows="2" maxlength="180">${esc(p.bio)}</textarea></label><button class="primary">保存资料</button></form></section>
       <section class="panel"><div class="head"><h3>账号</h3></div><p class="muted">已登录：${esc(user.email||'账户')}<br>每个账号都有自己独立的计划本、目标和照片。</p><button class="secondary" data-act="sign-out">退出登录</button></section>
       <section class="panel"><div class="head"><h3>安装 App</h3></div><p class="muted">${isInstalled()?'你正在使用已安装的 Better-Me。':'安装到手机或电脑桌面，全屏打开，离线也能查看。'}</p>${isInstalled()?'':`<button class="primary" data-act="install">${icon('download')}安装 Better-Me</button>`}</section></div>
-    <div><section class="panel"><div class="head"><h3>我的计划本</h3></div><form data-form="planner"><div class="two"><label>当前年度<input id="st-year" type="number" min="2000" max="2100" required value="${s.year}"></label><label>一周从哪天开始<select id="st-week">${option(0,'星期日',s.weekStart==0)}${option(1,'星期一',s.weekStart==1)}</select></label></div><label>计划本标题<input id="st-title" maxlength="40" value="${esc(s.title)}"></label><label>给自己的一句话<input id="st-motto" maxlength="120" value="${esc(s.motto)}"></label><button class="primary">保存计划本</button></form>
+    <div><section class="panel"><div class="head"><h3>我的计划本</h3></div><form data-form="planner"><div class="two"><label>当前年度<input id="st-year" type="number" min="2000" max="2100" required value="${s.year}"></label><label>界面语言<select id="st-language">${option('zh','简体中文',getLanguage()==='zh')}${option('en','English',getLanguage()==='en')}${option('ms','Bahasa Melayu',getLanguage()==='ms')}</select></label></div><label>一周从哪天开始<select id="st-week">${option(0,'星期日',s.weekStart==0)}${option(1,'星期一',s.weekStart==1)}</select></label></div><label>计划本标题<input id="st-title" maxlength="40" value="${esc(s.title)}"></label><label>给自己的一句话<input id="st-motto" maxlength="120" value="${esc(s.motto)}"></label><button class="primary">保存计划本</button></form>
       <h4>主题颜色</h4><div class="themes">${Object.entries(THEMES).map(([k,[n,bg,ac]])=>`<button data-act="theme" data-k="${k}" aria-pressed="${s.theme===k}"><i style="background:linear-gradient(135deg,${bg} 50%,${ac} 50%)"></i>${n}</button>`).join('')}</div></section>
       ${chipEditor('goalTypes','年度目标分类','例如：副业')}${chipEditor('planTypes','日历计划类型','例如：带孩子')}</div></div>`;
   }
@@ -596,7 +598,7 @@ const FORMS={
   wish(){const name=$('nw-name').value.trim(),cost=Number($('nw-cost').value);if(!name||!(cost>0))return;data.wishes.push({id:newId(),name,cost,icon:'🎁'});$('nw-name').value=$('nw-cost').value='';commit();},
   'log-goal'(f){const g=byId('goals',f.dataset.id),n=Number(f.querySelector('input').value);if(!n)return;setProgress(g,progressValue(g)+n);commit();toast(`${g.name}：${num(g.current)} / ${num(g.target)} ${g.unit||''}`);},
   profile(){data.profile.name=$('pf-name').value.trim();data.profile.bio=$('pf-bio').value.trim();commit();toast('个人资料已保存。');},
-  planner(){Object.assign(data.settings,{year:Number($('st-year').value),title:$('st-title').value.trim()||'BETTER ME',motto:$('st-motto').value.trim(),weekStart:Number($('st-week').value)});goalYear=null;commit();toast('计划本已更新。');},
+  planner(){Object.assign(data.settings,{year:Number($('st-year').value),language:['zh','en','ms'].includes($('st-language').value)?$('st-language').value:'zh',title:$('st-title').value.trim()||'BETTER ME',motto:$('st-motto').value.trim(),weekStart:Number($('st-week').value)});goalYear=null;commit();toast('计划本已更新。');},
   chip(f){const k=f.dataset.k,i=f.querySelector('input'),v=i.value.trim();if(!v)return;if(data.settings[k].includes(v)){toast('这个分类已经有了。');return;}data.settings[k].push(v);i.value='';commit();},
   onboard(f){
     const year=Number($('ob-year').value);data.profile.name=$('ob-name').value.trim();
