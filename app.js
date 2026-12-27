@@ -12,7 +12,7 @@ const PLAN_TYPES=['计划','工作','运动','学习','生活'];
 const THEMES={cream:['奶油','#f7f0e8','#54755f'],ocean:['海盐','#edf3f5','#3f6f86'],rose:['玫瑰','#faeeed','#a5566a'],lavender:['薰衣草','#f2eff8','#6b5c99']};
 const TYPE_COLORS=['#5b8a72','#4f7ea3','#cf7a5c','#8a6fb0','#c29a3a','#b85f7f','#4d9a9a','#8b7a68'];
 const PAGES={
-  home:['我的世界','home'],tasks:['每日任务','check'],gratitude:['感恩日记','heart'],calendar:['成长日历','calendar'],goals:['年度目标','target'],
+  home:['我的世界','home'],tasks:['每日任务','check'],gratitude:['感恩日记','gem'],calendar:['成长日历','calendar'],goals:['年度目标','target'],
   vision:['我的远景板','image'],reports:['成长报告','chart'],attributes:['人生属性','gem'],tree:['我的成长树','tree'],
   wishes:['心愿商店','gift'],badges:['成就徽章','medal'],settings:['个人设置','settings']
 };
