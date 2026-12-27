@@ -72,22 +72,21 @@ function newUserData(){
 
 // Accounts from before planners were customisable. The board's text used to live in the code; move it into the account.
 const LEGACY_CARDS=[
-  ['事业与自信','继续做好 Spine Implant Rep。更主动地拜访 Spine Surgeons，自信沟通、跟进病例，也敢于表达自己的专业价值。','vision-career.jpg',2,'Confident & capable','敢于主动接触 Surgeon，自信表达'],
-  ['财务与 RM100K','把健康食品小事业一步步做起来，发展姜枣膏、姜汁与桂花糖蜜，朝 RM100,000 年度额外收入目标前进。','vision-financial.jpg',1,'RM100K extra income','发展姜枣膏、姜汁与桂花糖蜜'],
-  ['健康与力量','每周运动 4 次。练出有力量的身体，持续力量训练、跑步、爬山与球类运动。','vision-health.jpg',3,'Strong, healthy body','每周运动 4 次：力量、跑步、hiking'],
-  ['爱情与婚礼','和爱的人一起筹备一场真正喜欢的婚礼。以 KL 为主要计划，也为槟城保留合适的空间。','vision-wedding.jpg',5,'Love & wedding','和爱的人一起筹备喜欢的婚礼'],
-  ['旅行与冒险','和家人、伴侣一起旅行，探索台湾与中国；完成潜水与自由潜水学习，继续登山，也带忆思一起创造回忆。','vision-travel.jpg',6,'Travel & adventure','家人旅行、潜水、登山，带忆思旅行'],
-  ['个人品牌与 AI','建立真实、有温度的个人 IP，持续练习英文与表达，学习 AI，并把技能转化为实际收入。','vision-personal-brand.jpg',4,'Personal brand & AI','建立真实个人IP，持续学习AI']
+  ['事业与自信','继续做好 Spine Implant Rep。更主动地拜访 Spine Surgeons，自信沟通、跟进病例，也敢于表达自己的专业价值。',2,'Confident & capable','敢于主动接触 Surgeon，自信表达'],
+  ['财务与 RM100K','把健康食品小事业一步步做起来，发展姜枣膏、姜汁与桂花糖蜜，朝 RM100,000 年度额外收入目标前进。',1,'RM100K extra income','发展姜枣膏、姜汁与桂花糖蜜'],
+  ['健康与力量','每周运动 4 次。练出有力量的身体，持续力量训练、跑步、爬山与球类运动。',3,'Strong, healthy body','每周运动 4 次：力量、跑步、hiking'],
+  ['爱情与婚礼','和爱的人一起筹备一场真正喜欢的婚礼。以 KL 为主要计划，也为槟城保留合适的空间。',5,'Love & wedding','和爱的人一起筹备喜欢的婚礼'],
+  ['旅行与冒险','和家人、伴侣一起旅行，探索台湾与中国；完成潜水与自由潜水学习，继续登山，也带忆思一起创造回忆。',6,'Travel & adventure','家人旅行、潜水、登山，带忆思旅行'],
+  ['个人品牌与 AI','建立真实、有温度的个人 IP，持续练习英文与表达，学习 AI，并把技能转化为实际收入。',4,'Personal brand & AI','建立真实个人IP，持续学习AI']
 ];
 function upgradeLegacy(d){
   d.settings={...defaultSettings(),year:2027,title:'BECOMING HER',motto:"Don't just dream about her. Become her.",onboarded:true};
   const old=Array.isArray(d.visionCards)?d.visionCards:[];
-  d.visionCards=LEGACY_CARDS.map(([title,detail,img,goalId,oldTitle,oldDetail],i)=>{
+  d.visionCards=LEGACY_CARDS.map(([title,detail,goalId,oldTitle,oldDetail],i)=>{
     const c=old.find(x=>same(x.id,i+1))||{};
-    return {...c,id:i+1,img,goalId,title:c.title&&c.title!==oldTitle?c.title:title,detail:c.detail&&c.detail!==oldDetail?c.detail:detail};
+    return {...c,id:i+1,goalId,title:c.title&&c.title!==oldTitle?c.title:title,detail:c.detail&&c.detail!==oldDetail?c.detail:detail};
   });
-  d.visionCards.push({id:7,title:'在海里自由呼吸',detail:'完成自由潜水学习，感受海洋、安静与自由。一步一步，安全地探索更大的世界。',img:'vision-freediving.jpg'});
-  d.profile={...d.profile,coverImg:'vision-cover.jpg'};
+  d.visionCards.push({id:7,title:'在海里自由呼吸',detail:'完成自由潜水学习，感受海洋、安静与自由。一步一步，安全地探索更大的世界。'});
 }
 function normalize(raw){
   const d={...emptyData(),...raw};
@@ -95,6 +94,8 @@ function normalize(raw){
   for(const k of ['planner','missedLog','reflections','history','attributes','profile'])if(!d[k]||typeof d[k]!=='object')d[k]={};
   if(!d.settings)upgradeLegacy(d);
   d.settings={...defaultSettings(),...d.settings};
+  // Photos used to ship with the site; they are now only in each account's private storage.
+  d.visionCards.forEach(c=>{delete c.img;});delete d.profile.coverImg;
   d.goals.forEach(g=>{g.year=Number(g.year)||d.settings.year;g.progress=Number(g.progress)||0;});
   return d;
 }
@@ -332,8 +333,8 @@ const VIEWS={
   },
   vision(){
     const p=data.profile,s=data.settings;
-    return `<section class="vision-cover ${p.coverPath||p.coverImg?'':'plain'}"><div><h2>${esc(s.year)}<br>${esc(s.title)}</h2><p>${esc(s.motto)}</p><button class="secondary" data-act="edit-cover">更换封面</button></div>${p.coverPath||p.coverImg?photo(p.coverPath,p.coverImg,p.coverX,p.coverY,'愿景封面'):''}</section>
-    <div class="vision-grid">${data.visionCards.map((c,i)=>`<article class="vision-card">${photo(c.imagePath,c.img,c.imageX,c.imageY,c.title)||`<div class="no-photo" style="--c:${TYPE_COLORS[i%8]}"><button class="secondary" data-act="edit-card" data-id="${c.id}">添加照片</button></div>`}<div><h3>${esc(c.title)}</h3><p>${esc(c.detail)}</p><div class="btns"><button class="text-btn" data-act="edit-card" data-id="${c.id}">编辑</button>${goalName(c.goalId)?`<button class="text-btn" data-act="edit-goal" data-id="${c.goalId}">查看目标</button>`:''}</div></div></article>`).join('')}
+    return `<section class="vision-cover ${p.coverPath?'':'plain'}"><div><h2>${esc(s.year)}<br>${esc(s.title)}</h2><p>${esc(s.motto)}</p><button class="secondary" data-act="edit-cover">更换封面</button></div>${p.coverPath?photo(p.coverPath,p.coverX,p.coverY,'愿景封面'):''}</section>
+    <div class="vision-grid">${data.visionCards.map((c,i)=>`<article class="vision-card">${photo(c.imagePath,c.imageX,c.imageY,c.title)||`<div class="no-photo" style="--c:${TYPE_COLORS[i%8]}"><button class="secondary" data-act="edit-card" data-id="${c.id}">添加照片</button></div>`}<div><h3>${esc(c.title)}</h3><p>${esc(c.detail)}</p><div class="btns"><button class="text-btn" data-act="edit-card" data-id="${c.id}">编辑</button>${goalName(c.goalId)?`<button class="text-btn" data-act="edit-goal" data-id="${c.goalId}">查看目标</button>`:''}</div></div></article>`).join('')}
     <button class="vision-add" data-act="edit-card">＋ 新增愿景</button></div>`;
   },
   reports(){
@@ -373,7 +374,7 @@ const VIEWS={
   }
 };
 const chipEditor=(k,title,ph)=>`<section class="panel"><div class="head"><h3>${title}</h3></div><div class="chips">${data.settings[k].map((t,i)=>`<span class="chip">${k==='planTypes'?`<i class="dot" style="background:${typeColor(t)}"></i>`:''}${esc(t)}<button data-act="del-chip" data-k="${k}" data-i="${i}" aria-label="移除 ${esc(t)}">${icon('close')}</button></span>`).join('')}</div><form class="add-form inline" data-form="chip" data-k="${k}"><input id="chip-${k}" required maxlength="16" placeholder="${ph}" aria-label="新增${title}"><button class="secondary">添加</button></form></section>`;
-const photo=(path,img,x=50,y=50,alt='')=>path||img?`<img ${path?`data-storage-path="${esc(path)}"`:`src="${esc(img)}"`} alt="${esc(alt)}" style="object-position:${Number(x??50)}% ${Number(y??50)}%">`:'';
+const photo=(path,x=50,y=50,alt='')=>path?`<img data-storage-path="${esc(path)}" alt="${esc(alt)}" style="object-position:${Number(x??50)}% ${Number(y??50)}%">`:'';
 function avatar(){
   const p=data.profile;if(!p.avatarPath&&!p.avatarUrl)return p.name?esc([...p.name][0]):icon('user');
   return `<img ${p.avatarPath?`data-storage-path="${esc(p.avatarPath)}"`:`src="${esc(p.avatarUrl)}"`} alt="" style="${avatarCrop()}">`;
@@ -443,8 +444,8 @@ function goalModal(id){
 }
 // Edits a vision card, or the cover when `cover` is set.
 function photoModal(id,cover){
-  const p=data.profile,found=data.visionCards.find(x=>same(x.id,id)),c=cover?{imagePath:p.coverPath,img:p.coverImg,imageX:p.coverX,imageY:p.coverY}:{...found};let file=null,removed=false,blob=null;
-  const m=openModal(`<h2>${cover?'愿景封面':found?'编辑愿景':'新增愿景'}</h2><form><div class="photo-edit">${photo(c.imagePath,c.img,c.imageX,c.imageY,'')||'<span>还没有照片</span>'}</div><div class="btns"><label class="secondary file">选择照片<input type="file" accept="image/*" id="c-file"></label><button type="button" class="text-btn" id="c-rm">移除照片</button></div>
+  const p=data.profile,found=data.visionCards.find(x=>same(x.id,id)),c=cover?{imagePath:p.coverPath,imageX:p.coverX,imageY:p.coverY}:{...found};let file=null,removed=false,blob=null;
+  const m=openModal(`<h2>${cover?'愿景封面':found?'编辑愿景':'新增愿景'}</h2><form><div class="photo-edit">${photo(c.imagePath,c.imageX,c.imageY,'')||'<span>还没有照片</span>'}</div><div class="btns"><label class="secondary file">选择照片<input type="file" accept="image/*" id="c-file"></label><button type="button" class="text-btn" id="c-rm">移除照片</button></div>
   <div class="two"><label class="slider">左右<input type="range" min="0" max="100" id="c-x" value="${c.imageX??50}"></label><label class="slider">上下<input type="range" min="0" max="100" id="c-y" value="${c.imageY??50}"></label></div>
   ${cover?'':`<label>标题<input id="c-title" required maxlength="60" value="${esc(c.title)}"></label><label>我想要的画面<textarea id="c-detail" rows="3" maxlength="400">${esc(c.detail)}</textarea></label><label>关联年度目标<select id="c-goal">${option('','不关联')}${data.goals.map(g=>option(g.id,`${g.year} · ${g.name}`,same(g.id,c.goalId))).join('')}</select></label>`}
   <div class="btns"><button class="primary">保存</button>${found&&!cover?'<button type="button" class="danger" id="c-del">删除愿景</button>':''}</div></form>`);
@@ -456,12 +457,12 @@ function photoModal(id,cover){
   q('form').addEventListener('submit',async e=>{
     e.preventDefault();const btn=q('.primary');btn.disabled=true;let path=removed?'':c.imagePath||'';const uid=user?.id;
     if(file){path=await uploadImage(file,cover?'vision-cover':'vision-'+(found?.id||'new'));if(user?.id!==uid)return;if(!path){btn.disabled=false;return;}}
-    const img=removed||file?'':c.img||'',x=Number(q('#c-x').value),y=Number(q('#c-y').value);
-    if(cover)Object.assign(data.profile,{coverPath:path,coverImg:img,coverX:x,coverY:y});
+    const x=Number(q('#c-x').value),y=Number(q('#c-y').value);
+    if(cover)Object.assign(data.profile,{coverPath:path,coverX:x,coverY:y});
     else{
       // Look the card up again: a sync during the upload may have replaced the data.
       let t=data.visionCards.find(v=>same(v.id,id));if(!t){t={id:newId()};data.visionCards.push(t);}
-      Object.assign(t,{title:q('#c-title').value.trim(),detail:q('#c-detail').value.trim(),goalId:Number(q('#c-goal').value)||null,imagePath:path,img,imageX:x,imageY:y});
+      Object.assign(t,{title:q('#c-title').value.trim(),detail:q('#c-detail').value.trim(),goalId:Number(q('#c-goal').value)||null,imagePath:path,imageX:x,imageY:y});
     }
     m.close();save();render();
   });
