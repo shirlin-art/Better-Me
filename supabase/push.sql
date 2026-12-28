@@ -85,6 +85,15 @@ language sql stable security definer set search_path = '' as $$
   ) due
 $$;
 
+-- If a push provider temporarily fails, release that device so the next cron minute can retry.
+create or replace function public.release_reminders(p_endpoints text[])
+returns void
+language sql volatile security definer set search_path = '' as $
+  update public.push_subscriptions
+  set last_sent = null
+  where endpoint = any(coalesce(p_endpoints, array[]::text[]))
+$;
+
 -- Marks each device before sending, so nobody is reminded twice.
 create or replace function public.claim_reminders()
 returns table (endpoint text, p256dh text, auth text, lang text, tasks_left int)
@@ -95,9 +104,9 @@ language sql volatile security definer set search_path = '' as $$
   returning s.endpoint, s.p256dh, s.auth, d.lang, d.tasks_left
 $$;
 
-revoke all on function public.push_public_key(), public.save_push(text, text, text, text), public.delete_push(text), public.due_reminders(), public.claim_reminders() from public, anon, authenticated;
+revoke all on function public.push_public_key(), public.save_push(text, text, text, text), public.delete_push(text), public.due_reminders(), public.claim_reminders(), public.release_reminders(text[]) from public, anon, authenticated;
 grant execute on function public.push_public_key(), public.save_push(text, text, text, text), public.delete_push(text) to authenticated;
-grant execute on function public.due_reminders(), public.claim_reminders() to service_role;
+grant execute on function public.due_reminders(), public.claim_reminders(), public.release_reminders(text[]) to service_role;
 
 -- Checks every minute; the function is only called when there is something to send (or its key is still missing).
 do $better_me_cron$
