@@ -88,11 +88,11 @@ $$;
 -- If a push provider temporarily fails, release that device so the next cron minute can retry.
 create or replace function public.release_reminders(p_endpoints text[])
 returns void
-language sql volatile security definer set search_path = '' as $
+language sql volatile security definer set search_path = '' as $$
   update public.push_subscriptions
   set last_sent = null
   where endpoint = any(coalesce(p_endpoints, array[]::text[]))
-$;
+$$;
 
 -- Marks each device before sending, so nobody is reminded twice.
 create or replace function public.claim_reminders()
