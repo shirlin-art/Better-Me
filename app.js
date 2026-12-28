@@ -115,7 +115,9 @@ let rolled=false;                            // a new day was started on this co
 let syncBase=null,dirty=false;               // cloud version this copy came from; whether it has unsent edits
 let calDate=todayKey(),calMonth=monthKey(),goalYear=null,refMonth=monthKey();
 // An expired or already used e-mail link comes back with an error in the address; read it before Supabase clears it.
-let badLink=/[#&]error(_code)?=/.test(location.hash);
+let badLink=/[#?&]error(_code)?=/.test(location.search+location.hash);
+// The same kind of address comes back when a Google sign-in is cancelled or fails.
+const fromGoogle=sessionStorage.getItem('better-me-google')==='1';sessionStorage.removeItem('better-me-google');
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 
 /* ---------- Saving and syncing ---------- */
@@ -552,8 +554,22 @@ function authError(e){
   const m=e.message||'';
   return /invalid login/i.test(m)?L('邮箱或密码不正确。'):/not confirmed/i.test(m)?L('请先到邮箱点击验证链接，再登录。'):/already registered/i.test(m)?L('这个邮箱已经注册过，请直接登录。'):/rate limit|only request this/i.test(m)?L('请求太频繁，请稍后再试。'):/fetch/i.test(m)?L('网络连接失败，请稍后再试。'):m;
 }
+// The Google button only shows once the provider is switched on in Supabase (Authentication > Providers).
+let providers=null;
+async function hasGoogle(){
+  if(!providers)try{const r=await fetch(SUPABASE_URL+'/auth/v1/settings',{headers:{apikey:SUPABASE_PUBLISHABLE_KEY}});if(r.ok)providers=(await r.json()).external||{};}catch(e){}
+  return providers?.google===true;
+}
+const GOOGLE_G='<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+async function googleSignIn(msg){
+  msg.textContent=L('正在打开 Google…');sessionStorage.setItem('better-me-google','1');
+  let r;try{r=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}});}catch(error){r={error};}
+  if(r.error){sessionStorage.removeItem('better-me-google');msg.textContent=authError(r.error);}
+}
 function authModal(){
-  const m=openModal(`<h2>${L('登录 Better-Me')}</h2><p class="muted">${L('每个账号都有自己的计划本和年度目标。')}</p><form id="auth-form"><label>${L('电子邮件')}<input id="email" type="email" required autocomplete="email"></label><label>${L('密码')}<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="${L('至少 6 个字符')}"></label><div class="btns"><button class="primary" value="in">${L('登录')}</button><button class="secondary" value="up">${L('创建账号')}</button></div><button type="button" class="text-btn" id="forgot-password">${L('忘记密码？发送重设邮件')}</button><p class="muted" id="auth-message" role="status"></p></form>`);
+  const m=openModal(`<h2>${L('登录 Better-Me')}</h2><p class="muted">${L('每个账号都有自己的计划本和年度目标。')}</p><div id="google-box" hidden><button type="button" class="google">${GOOGLE_G}${L('用 Google 登录')}</button><p class="muted">${L('已经有账号？请选同一个邮箱的 Google 账号，资料就会都在。')}</p><div class="or"><span>${L('或用邮箱')}</span></div></div><form id="auth-form"><label>${L('电子邮件')}<input id="email" type="email" required autocomplete="email"></label><label>${L('密码')}<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="${L('至少 6 个字符')}"></label><div class="btns"><button class="primary" value="in">${L('登录')}</button><button class="secondary" value="up">${L('创建账号')}</button></div><button type="button" class="text-btn" id="forgot-password">${L('忘记密码？发送重设邮件')}</button><p class="muted" id="auth-message" role="status"></p></form>`);
+  hasGoogle().then(on=>{m.querySelector('#google-box').hidden=!on;});
+  m.querySelector('.google').addEventListener('click',()=>googleSignIn(m.querySelector('#auth-message')));
   m.querySelector('#forgot-password').addEventListener('click',async()=>{
     const email=m.querySelector('#email').value.trim(),msg=m.querySelector('#auth-message');
     if(!email){msg.textContent=L('请先输入注册邮箱。');m.querySelector('#email').focus();return;}
@@ -803,6 +819,7 @@ if(!navigator.onLine&&storedUser())setUser(storedUser());else render();
 // Deferred: Supabase must not be called from inside its own auth callback.
 sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigator.onLine&&event!=='SIGNED_OUT'&&user)return;setUser(session?.user||null);if(event==='PASSWORD_RECOVERY')passwordRecoveryModal();
   // Shown after setUser(), which closes any open dialog.
+  if(badLink&&fromGoogle){badLink=false;if(!user){authModal();document.querySelector('#auth-message').textContent=L('Google 登录没有完成，请再试一次。');}}
   if(badLink){badLink=false;openModal(`<h2>${L('这个链接已经失效')}</h2><p>${L('邮件里的链接只能用一次，而且有时间限制。请回到登录窗口，重新发送一封。')}</p>`);}
 },0));
 // A phone can keep the app open in the background for days: look for a new version when it is brought back,

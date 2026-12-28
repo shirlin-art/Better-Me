@@ -177,3 +177,7 @@ form label>input,form label>select,form label>textarea{color:var(--ink);margin-t
 }
 @media(max-width:560px){.vision-grid{grid-template-columns:1fr 1fr;gap:12px}.vision-card>div:last-child{padding:12px}.vision-card h3{font-size:16px}.vision-card p{font-size:13px}.badges{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+.google{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;min-height:46px;margin-top:14px;border:1px solid #747775;border-radius:14px;background:#fff;color:#1f1f1f;font-weight:600}
+.google+.muted{margin-top:8px;font-size:13px}
+.or{display:flex;align-items:center;gap:12px;margin:14px 0 4px;font-size:13px;opacity:.7}.or::before,.or::after{content:"";flex:1;height:1px;background:currentColor;opacity:.35}

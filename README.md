@@ -26,6 +26,13 @@ Installed copies pick up new versions the next time they open online.
 
 Until both are done, the app simply hides the notification option. There are no keys to copy: the function creates its own signing key in the database.
 
+## Sign in with Google (one-time set-up)
+1. Google Cloud Console → create an OAuth client of type *Web application* with the redirect URI `https://opkwgrwpgrjawukmwmoh.supabase.co/auth/v1/callback`.
+2. Supabase → Authentication → Providers → Google → switch on and enter the client ID and secret. The secret belongs only there, never in this repository.
+3. Supabase → Authentication → URL Configuration → the site address must be in the redirect URLs.
+
+The app shows the Google button only while the provider is on.
+
 ## Files
 `index.html`, `style.css`, `app.js` (the app) · `i18n.js` (English and Malay text) · `manifest.webmanifest`, `sw.js`, `icons/` (installable app and offline) · `vendor/supabase.js` (supabase-js 2.121.0, MIT) · `schema.sql` (database table and policies)
 
