@@ -114,7 +114,7 @@ begin
   if not exists (select 1 from cron.job where jobname = 'better-me-reminders') then
     perform cron.schedule('better-me-reminders', '* * * * *', $job$
       select net.http_post(
-        url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/rapid-worker',
+        url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/hyper-api',
         headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-secret', c.secret),
         body := '{}'::jsonb)
       from public.push_config c

@@ -22,7 +22,7 @@ Installed copies pick up new versions the next time they open online.
 
 ## Phone notifications (one-time Supabase set-up)
 1. Edge Functions → deploy a function with the contents of `supabase/functions/send-reminders/index.ts`, and turn **Verify JWT** off for it (it checks its own secret).
-2. SQL Editor → run `supabase/push.sql`. Its address near the end must match the deployed function (this project: `rapid-worker`).
+2. SQL Editor → run `supabase/push.sql`. Its address near the end must match the deployed function (this project: `hyper-api`).
 
 Until both are done, the app simply hides the notification option. There are no keys to copy: the function creates its own signing key in the database.
 
