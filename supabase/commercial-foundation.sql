@@ -24,6 +24,17 @@ values
   ('plus_yearly', 'Better-Me Plus Yearly', 'MYR', 9900, 'year', 1, 7)
 on conflict (code) do nothing;
 
+-- Feature catalogue per plan. Limits are configured here, not hard-coded in the UI.
+create table if not exists public.plan_features (
+  plan_code text not null references public.billing_plans(code) on delete cascade,
+  feature_code text not null,
+  is_enabled boolean not null default true,
+  usage_limit integer check (usage_limit is null or usage_limit >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (plan_code, feature_code)
+);
+
 create table if not exists public.user_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -73,6 +84,7 @@ create table if not exists public.payment_events (
 );
 
 alter table public.billing_plans enable row level security;
+alter table public.plan_features enable row level security;
 alter table public.user_subscriptions enable row level security;
 alter table public.user_entitlements enable row level security;
 alter table public.payment_events enable row level security;
@@ -82,6 +94,15 @@ drop policy if exists "Anyone can read active billing plans" on public.billing_p
 create policy "Anyone can read active billing plans"
   on public.billing_plans for select to anon, authenticated
   using (is_active = true);
+
+-- Feature availability is readable only for active public plans.
+drop policy if exists "Anyone can read active plan features" on public.plan_features;
+create policy "Anyone can read active plan features"
+  on public.plan_features for select to anon, authenticated
+  using (exists (
+    select 1 from public.billing_plans p
+    where p.code = plan_features.plan_code and p.is_active = true
+  ));
 
 -- Users may inspect their own subscription and entitlements. No client-side writes.
 drop policy if exists "Users can read own subscriptions" on public.user_subscriptions;
@@ -95,11 +116,11 @@ create policy "Users can read own entitlements"
   using (auth.uid() = user_id);
 
 -- Explicit grants: all billing writes are reserved for trusted server-side service_role functions.
-revoke all on public.billing_plans, public.user_subscriptions, public.user_entitlements, public.payment_events
+revoke all on public.billing_plans, public.plan_features, public.user_subscriptions, public.user_entitlements, public.payment_events
   from public, anon, authenticated;
-grant select on public.billing_plans to anon, authenticated;
+grant select on public.billing_plans, public.plan_features to anon, authenticated;
 grant select on public.user_subscriptions, public.user_entitlements to authenticated;
-grant select, insert, update, delete on public.billing_plans, public.user_subscriptions,
+grant select, insert, update, delete on public.billing_plans, public.plan_features, public.user_subscriptions,
   public.user_entitlements, public.payment_events to service_role;
 
 commit;
