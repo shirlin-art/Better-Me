@@ -1,4 +1,5 @@
--- Better-Me phone reminders. Run once in Supabase Dashboard > SQL Editor, after the send-reminders function is deployed.
+-- Better-Me phone reminders. Run once in Supabase Dashboard > SQL Editor, after the edge function is deployed.
+-- The function (functions/send-reminders/index.ts) is live under the address "hyper-api", the name Supabase gave it.
 -- Safe to run again. No keys to fill in: the function creates its own signing key, and it stays in this database.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -102,7 +103,7 @@ grant execute on function public.due_reminders(), public.claim_reminders() to se
 -- Checks every minute; the function is only called when there is something to send (or its key is still missing).
 select cron.schedule('better-me-reminders', '* * * * *', $$
   select net.http_post(
-    url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/send-reminders',
+    url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/hyper-api',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-secret', c.secret),
     body := '{}'::jsonb)
   from public.push_config c
