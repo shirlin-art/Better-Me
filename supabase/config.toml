@@ -1,0 +1,6 @@
+# Supabase Edge Function settings for Better-Me.
+# The cron job authenticates with the private x-reminder-secret header,
+# not a Supabase user JWT. The function validates that header against
+# the secret stored in public.push_config.
+[functions.send-reminders]
+verify_jwt = false

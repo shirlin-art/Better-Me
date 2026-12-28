@@ -78,7 +78,13 @@ export async function handle(req: Request, env: { url: string; key: string }) {
     if (!r.ok) throw new Error(`${u.hostname}: ${r.status} ${await r.text()}`);
   }));
   const failed = results.flatMap((r) => r.status === 'rejected' ? [String(r.reason)] : []);
-  if (failed.length) console.error(failed);
+  const retry = results.flatMap((r, i) => r.status === 'rejected' ? [due[i].endpoint] : []);
+  if (failed.length) {
+    console.error(failed);
+    // A transient provider/network error should be retried on the next cron minute.
+    try { await api('rpc/release_reminders', { method: 'POST', body: JSON.stringify({ p_endpoints: retry }) }); }
+    catch (e) { console.error('Could not release failed reminders for retry:', e); }
+  }
   return Response.json({ due: due.length, failed: failed.length });
 }
 

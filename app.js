@@ -400,9 +400,29 @@ const VIEWS={
       <h4>${L('主题颜色')}</h4><div class="themes">${Object.entries(THEMES).map(([k,[n,bg,ac]])=>`<button data-act="theme" data-k="${k}" aria-pressed="${s.theme===k}"><i style="background:linear-gradient(135deg,${bg} 50%,${ac} 50%)"></i>${L(n)}</button>`).join('')}</div></section>
       <section class="panel"><div class="head"><h3>${L('语言')}</h3>${langSelect()}</div><p class="muted">${L('会翻译整个界面，你自己写的内容保持原样。')}</p></section>
       ${reminderPanel()}
+      <section class="panel"><div class="head"><h3>${L('资料备份')}</h3></div><p class="muted">${L('把任务、目标、日历、日记和设置存成一个文件。照片不包含在内，请另外保存原图。')}</p><div class="btns" style="margin-top:12px"><button class="primary" data-act="backup">${L('下载备份')}</button><label class="secondary file">${L('从备份恢复')}<input type="file" accept=".json,application/json" data-restore></label></div></section>
       ${chipEditor('goalTypes',L('年度目标分类'),L('例如：副业'))}${chipEditor('planTypes',L('日历计划类型'),L('例如：带孩子'))}</div></div>`;
   }
 };
+/* ---------- Backup file ---------- */
+async function downloadBackup(){
+  const body=JSON.stringify({app:'better-me',owner:user.id,savedAt:new Date().toISOString(),payload:data},null,1),name=`better-me-${todayKey()}.json`;
+  const file=new File([body],name,{type:'application/json'});
+  // An installed iPhone app has no download list, so use the share sheet ("Save to Files") there.
+  if(isIOS()&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')toast(L('没能保存备份：{0}',e.message));}return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  toast(L('备份已下载，请放在安全的地方。'));
+}
+async function restoreBackup(file){
+  const uid=user?.id;let b=null;try{b=JSON.parse(await file.text());}catch(e){}
+  if(!uid||user?.id!==uid)return;
+  const p=b?.payload;
+  if(b?.app!=='better-me'||!p||typeof p!=='object'||!p.settings||!Array.isArray(p.tasks)||!Array.isArray(p.goals)){toast(L('这不是 Better-Me 的备份文件。'));return;}
+  if(b.owner!==uid){toast(L('这个备份属于另一个账号，不能恢复到这里。'));return;}
+  if(!confirm(L('用 {0} 的备份替换现在的资料？\n\n备份里有 {1} 个任务、{2} 个目标。备份之后写的内容会消失，建议先下载一份现在的备份。',fmt(dateKey(new Date(b.savedAt)),{year:'numeric',month:'long',day:'numeric'}),p.tasks.length,p.goals.length)))return;
+  data=normalize(p);goalYear=null;startDay();await save();render();toast(dirty?L('已恢复到这台设备，联网后会同步。'):L('已从备份恢复。'));
+}
+
 /* ---------- Reminders ---------- */
 const weekdayName=i=>fmt(addDays('2026-11-01',i),{weekday:lang()==='zh'?'narrow':'short'}); // 1 Nov 2026 is a Sunday
 function reminderPanel(){
@@ -699,6 +719,7 @@ const ACTIONS={
   'open-ref'(b){refMonth=b.dataset.k;render();$('ref-text').scrollIntoView({behavior:'smooth',block:'center'});},
   'hide-reminder'(){localStorage.setItem(remindedKey(),todayKey());showReminder();},
   'add-gratitude'(){const box=$('gratitude-rows');box.insertAdjacentHTML('beforeend',gratitudeRow(box.children.length,''));box.lastElementChild.querySelector('input').focus();},
+  async backup(){await downloadBackup();},
   async 'enable-push'(){await enablePush();},
   async 'test-reminder'(){chime();if(pushState()==='on'){const reg=await navigator.serviceWorker.ready;await reg.showNotification('Better-Me',{body:L('提醒会像这样出现。'),icon:'icons/icon-192.png',tag:'better-me-test'});}else toast(L('提醒会像这样出现。'));},
   theme(b){data.settings.theme=b.dataset.k;commit();},
@@ -743,6 +764,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('[data-form]');i
 document.addEventListener('input',e=>{const k=e.target.dataset.avatar;if(k){data.profile[k]=Number(e.target.value);document.querySelectorAll('.avatar img').forEach(i=>i.style.cssText=avatarCrop());}});
 document.addEventListener('change',async e=>{
   const el=e.target,d=el.dataset;
+  if(d.restore!==undefined){const f=el.files[0];el.value='';if(f)await restoreBackup(f);return;}
   if(d.lang!==undefined){
     deviceLang=el.value;localStorage.setItem('better-me-lang',el.value);
     if(!loaded)render();else if(data.settings.onboarded){data.settings.language=el.value;commit();}
@@ -783,4 +805,12 @@ sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigat
   // Shown after setUser(), which closes any open dialog.
   if(badLink){badLink=false;openModal(`<h2>${L('这个链接已经失效')}</h2><p>${L('邮件里的链接只能用一次，而且有时间限制。请回到登录窗口，重新发送一封。')}</p>`);}
 },0));
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);
+// A phone can keep the app open in the background for days: look for a new version when it is brought back,
+// and reload into it only when nothing is being typed or still waiting to be sent.
+if('serviceWorker' in navigator){
+  const hadVersion=!!navigator.serviceWorker.controller;let newVersion=false;
+  const typing=()=>isBusy()||[...document.querySelectorAll('#content input:not([type=checkbox]):not([type=file]),#content textarea')].some(i=>i.value!==i.defaultValue);
+  const switchOver=()=>{if(newVersion&&!dirty&&!pushing&&!typing())location.reload();};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadVersion){newVersion=true;switchOver();}});
+  navigator.serviceWorker.register('sw.js').then(reg=>document.addEventListener('visibilitychange',()=>{if(document.hidden)return;switchOver();reg?.update().catch(()=>{});})).catch(console.error);
+}

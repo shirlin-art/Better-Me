@@ -1,5 +1,4 @@
--- Better-Me phone reminders. Run once in Supabase Dashboard > SQL Editor, after the edge function is deployed.
--- The function (functions/send-reminders/index.ts) is live under the address "hyper-api", the name Supabase gave it.
+-- Better-Me phone reminders. Run once in Supabase Dashboard > SQL Editor, after the send-reminders function is deployed.
 -- Safe to run again. No keys to fill in: the function creates its own signing key, and it stays in this database.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -86,6 +85,15 @@ language sql stable security definer set search_path = '' as $$
   ) due
 $$;
 
+-- If a push provider temporarily fails, release that device so the next cron minute can retry.
+create or replace function public.release_reminders(p_endpoints text[])
+returns void
+language sql volatile security definer set search_path = '' as $$
+  update public.push_subscriptions
+  set last_sent = null
+  where endpoint = any(coalesce(p_endpoints, array[]::text[]))
+$$;
+
 -- Marks each device before sending, so nobody is reminded twice.
 create or replace function public.claim_reminders()
 returns table (endpoint text, p256dh text, auth text, lang text, tasks_left int)
@@ -96,16 +104,22 @@ language sql volatile security definer set search_path = '' as $$
   returning s.endpoint, s.p256dh, s.auth, d.lang, d.tasks_left
 $$;
 
-revoke all on function public.push_public_key(), public.save_push(text, text, text, text), public.delete_push(text), public.due_reminders(), public.claim_reminders() from public, anon, authenticated;
+revoke all on function public.push_public_key(), public.save_push(text, text, text, text), public.delete_push(text), public.due_reminders(), public.claim_reminders(), public.release_reminders(text[]) from public, anon, authenticated;
 grant execute on function public.push_public_key(), public.save_push(text, text, text, text), public.delete_push(text) to authenticated;
-grant execute on function public.due_reminders(), public.claim_reminders() to service_role;
+grant execute on function public.due_reminders(), public.claim_reminders(), public.release_reminders(text[]) to service_role;
 
 -- Checks every minute; the function is only called when there is something to send (or its key is still missing).
-select cron.schedule('better-me-reminders', '* * * * *', $$
-  select net.http_post(
-    url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/hyper-api',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-secret', c.secret),
-    body := '{}'::jsonb)
-  from public.push_config c
-  where c.vapid_public is null or exists (select 1 from public.due_reminders())
-$$);
+do $better_me_cron$
+begin
+  if not exists (select 1 from cron.job where jobname = 'better-me-reminders') then
+    perform cron.schedule('better-me-reminders', '* * * * *', $job$
+      select net.http_post(
+        url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/rapid-worker',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-secret', c.secret),
+        body := '{}'::jsonb)
+      from public.push_config c
+      where c.vapid_public is null or exists (select 1 from public.due_reminders())
+    $job$);
+  end if;
+end
+$better_me_cron$;
