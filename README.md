@@ -16,8 +16,14 @@ Installed copies pick up new versions the next time they open online.
 - **个人设置** customises the year, title, motto, theme, first day of the week, target categories and plan types.
 - **Gratitude journal** saves as you type, counts as done at five entries, and appears in the calendar.
 - **Languages:** Chinese, English, Malay. In `app.js`, wrap new text in `L('中文')` and add its translations to `i18n.js`.
-- **Reminders** show inside the app after the chosen time. For an alert while the app is closed, the user adds a repeating event to their phone calendar. There is no push server.
+- **Reminders** show inside the app with a chime. Once the server part below is set up, each device can also turn on notifications that arrive while the app is closed.
 - Edits made offline are kept on the device and sent when the connection returns.
+
+## Phone notifications (one-time Supabase set-up)
+1. Edge Functions → deploy a function named `send-reminders` with the contents of `supabase/functions/send-reminders/index.ts`, and turn **Verify JWT** off for it (it checks its own secret).
+2. SQL Editor → run `supabase/push.sql`.
+
+Until both are done, the app simply hides the notification option. There are no keys to copy: the function creates its own signing key in the database.
 
 ## Files
 `index.html`, `style.css`, `app.js` (the app) · `i18n.js` (English and Malay text) · `manifest.webmanifest`, `sw.js`, `icons/` (installable app and offline) · `vendor/supabase.js` (supabase-js 2.121.0, MIT) · `schema.sql` (database table and policies)

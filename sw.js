@@ -1,5 +1,5 @@
 /* Better-Me service worker: network first, so new versions show up at once; cache is the offline fallback. */
-const CACHE='better-me-v3';
+const CACHE='better-me-v4';
 const SHELL=['./','style.css','app.js','i18n.js','vendor/supabase.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png'];
 
 self.addEventListener('install',e=>{
@@ -38,3 +38,16 @@ async function fontFirst(request){
   if(res.ok||res.type==='opaque')await cache.put(request,res.clone());
   return res;
 }
+
+self.addEventListener('push',e=>{
+  let m={};try{m=e.data.json();}catch(err){}
+  e.waitUntil(self.registration.showNotification(m.title||'Better-Me',{body:m.body||'',icon:'icons/icon-192.png',badge:'icons/icon-192.png',tag:'better-me-reminder',renotify:true,data:{page:m.page||'home'}}));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();const url=new URL('./#'+(e.notification.data?.page||'home'),self.registration.scope).href;
+  e.waitUntil((async()=>{
+    const open=(await self.clients.matchAll({type:'window'})).find(c=>c.url.startsWith(self.registration.scope));
+    if(!open)return self.clients.openWindow(url);
+    await open.focus();return open.navigate(url);
+  })());
+});

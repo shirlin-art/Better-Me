@@ -173,7 +173,7 @@ function setUser(next){
   if(next?.id===user?.id){user=next||null;if(!next)render();return;}
   user=next||null;data=emptyData();loaded=loadFailed=dirty=rolled=false;syncBase=null;goalYear=null;
   document.querySelectorAll('.modal-backdrop').forEach(m=>m.remove());
-  render();if(user)load();
+  render();if(user){load();initPush();}
 }
 // Offline, an expired session cannot be refreshed, so read who is signed in from the stored one.
 function storedUser(){try{return JSON.parse(localStorage.getItem('sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token'))?.user||null;}catch(e){return null;}}
@@ -289,8 +289,9 @@ function treeArt(){
 }
 const GRATITUDE_MIN=5;
 const gratitudeOf=k=>(Array.isArray(data.gratitude[k])?data.gratitude[k]:[]).filter(x=>String(x||'').trim());
+const gratitudeRow=(i,v)=>`<div><b>${i+1}</b><input data-gratitude maxlength="200" value="${esc(v)}" placeholder="${L('我感恩…')}" aria-label="${L('第 {0} 件感恩的事',i+1)}"></div>`;
 function saveGratitude(){
-  const items=[...document.querySelectorAll('[data-gratitude]')].map(i=>i.value.trim()).filter(Boolean),k=todayKey();
+  const items=[...document.querySelectorAll('[data-gratitude]')].map(i=>i.value.trim()).filter(Boolean),k=document.querySelector('[data-form=gratitude]').dataset.date; // the day it was opened, even past midnight
   if(JSON.stringify(items)===JSON.stringify(gratitudeOf(k)))return;
   if(items.length)data.gratitude[k]=items;else delete data.gratitude[k];
   save();
@@ -361,7 +362,7 @@ const VIEWS={
     const saved=gratitudeOf(todayKey()),n=saved.length,days=Object.keys(data.gratitude).filter(k=>k!==todayKey()&&gratitudeOf(k).length).sort().reverse();
     return `<section class="panel"><div class="head"><h3>${L('今天，感恩五件事')}</h3><small>${n>=GRATITUDE_MIN?L('已完成'):`${n}/${GRATITUDE_MIN}`}</small></div>
       <p class="muted">${L('一个人、一件小事、一顿饭，或是自己的勇气都可以。没有大小之分，真实就好。写到一半也会自动保存。')}</p>
-      <form data-form="gratitude" class="gratitude">${Array.from({length:Math.max(GRATITUDE_MIN,n+(n>=GRATITUDE_MIN))},(_,i)=>`<div><b>${i+1}</b><input data-gratitude maxlength="200" value="${esc(saved[i])}" placeholder="${L('我感恩…')}" aria-label="${L('第 {0} 件感恩的事',i+1)}"></div>`).join('')}<button class="primary">${L('保存今天的感恩日记')}</button></form></section>
+      <form data-form="gratitude" data-date="${todayKey()}" class="gratitude"><div id="gratitude-rows">${Array.from({length:Math.max(GRATITUDE_MIN,n)},(_,i)=>gratitudeRow(i,saved[i])).join('')}</div><div class="btns"><button type="button" class="secondary" data-act="add-gratitude">${L('＋ 再写一件')}</button><button class="primary">${L('保存今天的感恩日记')}</button></div></form><p class="muted">${L('想写多少都可以。每天会自动换成空白的一页，之前写的都在日历里。')}</p></section>
     ${days.length?`<section class="panel"><div class="head"><h3>${L('感恩足迹')}</h3><small>${L('{0} 天有记录',days.length)}</small></div>${days.slice(0,30).map(k=>`<button class="row ref" data-act="open-day" data-date="${esc(k)}"><span><b>${fmtDate(k)}</b><small>${esc(gratitudeOf(k).join(' · ').slice(0,90))}</small></span></button>`).join('')}${days.length>30?`<p class="muted">${L('更早的记录可以在日历里查看。')}</p>`:''}</section>`:''}`;
   },
   reports(){
@@ -406,28 +407,84 @@ const VIEWS={
 const weekdayName=i=>fmt(addDays('2026-11-01',i),{weekday:lang()==='zh'?'narrow':'short'}); // 1 Nov 2026 is a Sunday
 function reminderPanel(){
   const s=data.settings;
-  return `<section class="panel"><div class="head"><h3>${L('提醒')}</h3></div><form data-form="reminder"><label class="check"><input type="checkbox" id="rm-on" ${s.reminderEnabled?'checked':''}><span>${L('App 内提醒')}<small>${L('过了提醒时间还有任务或感恩日记没完成，打开 App 时会提醒你。')}</small></span></label>
+  return `<section class="panel"><div class="head"><h3>${L('提醒')}</h3></div><form data-form="reminder"><label class="check"><input type="checkbox" id="rm-on" ${s.reminderEnabled?'checked':''}><span>${L('每日提醒')}<small>${L('到了提醒时间，如果还有任务或感恩日记没完成，就会提醒你。')}</small></span></label>
     <label>${L('提醒时间')}<input type="time" id="rm-time" required value="${esc(s.reminderTime)}"></label><div class="weekdays" role="group" aria-label="${L('提醒的日子')}">${Array.from({length:7},(_,i)=>`<label class="check"><input type="checkbox" name="rm-day" value="${i}" ${s.reminderDays.includes(i)?'checked':''}><span>${weekdayName(i)}</span></label>`).join('')}</div>
-    <div class="btns"><button class="primary">${L('保存提醒')}</button><button type="button" class="secondary" data-act="reminder-calendar">${L('加到手机日历')}</button></div></form>
-    <p class="muted">${L('App 关着的时候不会响。想准时收到通知，请加到手机日历，由日历提醒你。之后改时间，请先删除日历里旧的提醒，再加一次。')}</p></section>`;
+    <div class="btns"><button class="primary">${L('保存提醒')}</button><button type="button" class="secondary" data-act="test-reminder">${L('试响一次')}</button></div></form>
+    ${pushPanel()}</section>`;
 }
 function saveReminder(){
   const days=[...document.querySelectorAll('[name=rm-day]:checked')].map(x=>Number(x.value));
   Object.assign(data.settings,{reminderEnabled:$('rm-on').checked,reminderTime:$('rm-time').value||'20:00',reminderDays:days.length?days:[0,1,2,3,4,5,6]});commit();
 }
 const remindedKey=()=>'better-me-reminded:'+user.id;
+let rung='';
 function showReminder(){
   const box=$('reminder'),s=data.settings,d=new Date();box.hidden=true;box.innerHTML='';
   if(!user||!loaded||!s?.onboarded||!s.reminderEnabled||!s.reminderDays.includes(d.getDay())||`${pad(d.getHours())}:${pad(d.getMinutes())}`<s.reminderTime||localStorage.getItem(remindedKey())===todayKey())return;
   const left=data.tasks.filter(t=>!t.done).length,thanks=gratitudeOf(todayKey()).length<GRATITUDE_MIN;if(!left&&!thanks)return;
   box.innerHTML=`<span>${left?L('今天还有 {0} 项任务没完成。',left):L('今天的感恩日记还没写完。')}</span><button class="primary" data-go="${left?'tasks':'gratitude'}">${L('去完成')}</button><button class="icon-btn" data-act="hide-reminder" aria-label="${L('今天不再提醒')}">${icon('close')}</button>`;box.hidden=false;
+  const now=user.id+todayKey()+s.reminderTime;if(rung!==now&&!document.hidden&&audio?.state==='running'){rung=now;chime();}
 }
-// A repeating calendar event with an alarm: the phone's own calendar can ring while the app is closed.
-function reminderFile(){
-  const s=data.settings,days=s.reminderDays,[h,m]=s.reminderTime.split(':'),stamp=new Date().toISOString().replace(/[-:]|\.\d+/g,'');let k=todayKey();
-  while(!days.includes(parseKey(k).getDay()))k=addDays(k,1);
-  const start=`${k.replace(/-/g,'')}T${h}${m}00`,title='Better-Me';
-  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Better-Me//Reminder//EN','BEGIN:VEVENT',`UID:reminder-${user.id}@better-me`,`DTSTAMP:${stamp}`,`DTSTART:${start}`,'DURATION:PT10M',`RRULE:FREQ=WEEKLY;BYDAY=${days.map(i=>['SU','MO','TU','WE','TH','FR','SA'][i]).join(',')}`,`SUMMARY:${title}`,`DESCRIPTION:${L('看看今天的任务和感恩日记')}`,`URL:${location.origin+location.pathname}`,'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${title}`,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n');
+// A short two-note chime. Browsers only allow sound after the page has been touched once.
+let audio=null;
+addEventListener('pointerdown',()=>{const A=window.AudioContext||window.webkitAudioContext;if(!A)return;audio=audio||new A();if(audio.state!=='running')audio.resume().catch(()=>{});});
+function chime(){
+  if(audio?.state!=='running')return;
+  [[660,0],[880,.22],[660,.9],[880,1.12]].forEach(([f,at])=>{
+    const o=audio.createOscillator(),g=audio.createGain(),t0=audio.currentTime+at;o.frequency.value=f;o.connect(g).connect(audio.destination);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.35,t0+.02);g.gain.exponentialRampToValueAtTime(.001,t0+.6);o.start(t0);o.stop(t0+.65);
+  });
+}
+
+/* ---------- Phone notifications (server side: supabase/push.sql and functions/send-reminders) ---------- */
+let pushKey=null,pushOn=false;               // the server's public key, null until the server part is set up; whether this device is registered
+const canPush=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+const pushState=()=>!pushKey?'none':!canPush()?(isIOS()&&!isInstalled()?'install':'unsupported'):Notification.permission==='denied'?'denied':pushOn&&Notification.permission==='granted'?'on':'off';
+function pushPanel(){
+  const st=pushState();if(st==='none')return `<p class="muted">${L('提醒会在打开 App 时出现，并响一声。')}</p>`;
+  return `<div class="push push-${st}"><p>${{
+    on:L('这台设备已开启通知。App 关着时，到时间也会收到通知。'),off:L('这台设备还没开启通知，App 关着时不会响。'),
+    install:L('iPhone 要先把 Better-Me 加到主屏幕，再从主屏幕打开，才能开启通知。'),denied:L('通知被这台设备挡住了。请到手机设置 → 通知 → Better-Me 打开，再回来这里。'),unsupported:L('这个浏览器不支持通知。请用 Chrome、Edge 或 Safari 打开。')
+  }[st]}</p>${st==='off'?`<button type="button" class="primary" data-act="enable-push">${L('开启手机通知')}</button>`:st==='install'?`<button type="button" class="primary" data-act="install">${L('怎么加到主屏幕')}</button>`:''}</div>`;
+}
+const keyBytes=k=>Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function registerPush(sub){
+  const k=sub.toJSON(),{error}=await sb.rpc('save_push',{p_endpoint:k.endpoint,p_p256dh:k.keys.p256dh,p_auth:k.keys.auth,p_tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  if(error)throw error;pushOn=true;
+}
+// On sign-in: learn whether the server can send, and refresh this device's registration and time zone.
+async function initPush(){
+  const uid=user?.id;pushOn=false;if(!uid||!navigator.onLine)return;
+  try{
+    const {data:key,error}=await sb.rpc('push_public_key');if(error||user?.id!==uid)return;
+    pushKey=typeof key==='string'&&key||null;
+    if(pushKey&&canPush()&&Notification.permission==='granted'){const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub&&user?.id===uid&&localStorage.getItem('better-me-push')===uid)await registerPush(sub);}
+  }catch(e){console.error(e);}
+  if(user?.id===uid&&page==='settings'&&!isBusy())render();
+}
+async function enablePush(){
+  // Must be the first step: Safari only shows the question directly after a tap.
+  const answer=await Notification.requestPermission();if(answer!=='granted'){render();return;}
+  const uid=user.id;
+  try{
+    const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(sub&&localStorage.getItem('better-me-push')!==uid){await sub.unsubscribe();sub=null;}
+    sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(pushKey)});
+    await registerPush(sub);localStorage.setItem('better-me-push',uid);
+    if(!data.settings.reminderEnabled){data.settings.reminderEnabled=true;save();}
+    toast(L('手机通知已开启。'));
+  }catch(e){console.error(e);toast(L('没能开启通知：{0}',e.message));}
+  render();
+}
+// Signing out must stop this account's reminders on this device.
+async function dropPush(){
+  try{
+    if(!canPush()||!localStorage.getItem('better-me-push'))return;
+    const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+    if(sub){await sb.rpc('delete_push',{p_endpoint:sub.endpoint});await sub.unsubscribe();}
+    localStorage.removeItem('better-me-push');pushOn=false;
+  }catch(e){console.error(e);}
 }
 
 const chipEditor=(k,title,ph)=>`<section class="panel"><div class="head"><h3>${title}</h3></div><div class="chips">${data.settings[k].map((t,i)=>`<span class="chip">${k==='planTypes'?`<i class="dot" style="background:${typeColor(t)}"></i>`:''}${esc(L(t))}<button data-act="del-chip" data-k="${k}" data-i="${i}" aria-label="${L('移除 {0}',esc(t))}">${icon('close')}</button></span>`).join('')}</div><form class="add-form inline" data-form="chip" data-k="${k}"><input id="chip-${k}" required maxlength="16" placeholder="${ph}" aria-label="${title}"><button class="secondary">${L('添加')}</button></form></section>`;
@@ -457,7 +514,7 @@ const isInstalled=()=>matchMedia('(display-mode: standalone)').matches||navigato
 function installBanner(){return isInstalled()||localStorage.getItem('better-me-install-hidden')?'':`<div class="install-banner"><img src="icons/icon.svg" alt="" width="40" height="40"><span><b>${L('把 Better-Me 装到桌面')}</b><small>${L('像 App 一样打开')}</small></span><button class="primary" data-act="install">${L('安装')}</button><button class="icon-btn" data-act="hide-install" aria-label="${L('不再显示')}">${icon('close')}</button></div>`;}
 async function install(){
   if(installEvent){const e=installEvent;installEvent=null;e.prompt();await e.userChoice;return;}
-  const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,android=/Android/.test(navigator.userAgent);
+  const ios=isIOS(),android=/Android/.test(navigator.userAgent);
   const steps=ios?[L('用 Safari 打开这个网页'),L('点「分享」按钮'),L('选择「添加到主屏幕」，再点「添加」')]:android?[L('用 Chrome 打开这个网页'),L('点右上角的「⋮」菜单'),L('选择「安装应用」或「添加到主屏幕」')]:[L('用 Chrome 或 Edge 打开这个网页'),L('点地址栏右侧的安装图标，或在菜单中选择「安装 Better-Me」'),L('Mac 的 Safari：选择「文件」里的「添加到程序坞」')];
   openModal(`<h2>${L('安装 Better-Me')}</h2><ol class="steps">${steps.map(s=>`<li>${s}</li>`).join('')}</ol><p class="muted">${L('安装后请再登录一次，你的资料会自动同步过来。')}</p>`);
 }
@@ -619,6 +676,7 @@ const ACTIONS={
     if(dirty)await push();
     if(dirty&&!confirm(L('还有修改没有同步到云端，退出后会丢失。确定退出吗？')))return;
     const key=cacheKey();
+    await dropPush();
     let error;try{({error}=await sb.auth.signOut({scope:'local'}));}catch(e){error=e;}
     if(error){toast(L('退出失败：{0}',error.message));return;}
     localStorage.removeItem(key);signed.clear();setUser(null);
@@ -640,11 +698,9 @@ const ACTIONS={
   'del-ref'(){if(!confirm(L('确定删除 {0} 的回顾吗？删除后无法恢复。',refMonth)))return;delete data.reflections[refMonth];commit();},
   'open-ref'(b){refMonth=b.dataset.k;render();$('ref-text').scrollIntoView({behavior:'smooth',block:'center'});},
   'hide-reminder'(){localStorage.setItem(remindedKey(),todayKey());showReminder();},
-  'reminder-calendar'(){
-    saveReminder();const url=URL.createObjectURL(new Blob([reminderFile()],{type:'text/calendar'})),a=document.createElement('a');
-    a.href=url;a.download='better-me-reminder.ics';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    toast(L('请打开下载的文件，把提醒加进日历。'));
-  },
+  'add-gratitude'(){const box=$('gratitude-rows');box.insertAdjacentHTML('beforeend',gratitudeRow(box.children.length,''));box.lastElementChild.querySelector('input').focus();},
+  async 'enable-push'(){await enablePush();},
+  async 'test-reminder'(){chime();if(pushState()==='on'){const reg=await navigator.serviceWorker.ready;await reg.showNotification('Better-Me',{body:L('提醒会像这样出现。'),icon:'icons/icon-192.png',tag:'better-me-test'});}else toast(L('提醒会像这样出现。'));},
   theme(b){data.settings.theme=b.dataset.k;commit();},
   'rm-avatar'(){delete data.profile.avatarPath;commit();},
   'del-chip'(b){const l=data.settings[b.dataset.k];if(l.length<2){toast(L('至少保留一个分类。'));return;}l.splice(Number(b.dataset.i),1);commit();},
@@ -652,8 +708,8 @@ const ACTIONS={
   'rm-starter'(b){b.closest('.starter').remove();}
 };
 const FORMS={
-  gratitude(){
-    saveGratitude();const left=GRATITUDE_MIN-gratitudeOf(todayKey()).length;render();
+  gratitude(f){
+    saveGratitude();const left=GRATITUDE_MIN-gratitudeOf(f.dataset.date).length;render();
     toast(left>0?L('已保存。再写 {0} 件就完成了。',left):L('今天的感恩日记已完成。'));
   },
   task(){
@@ -714,7 +770,7 @@ addEventListener('popstate',()=>{page=hashPage();render();});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
 addEventListener('appinstalled',()=>{installEvent=null;toast(L('已安装，可以从桌面打开 Better-Me 了。'));});
 document.addEventListener('visibilitychange',refresh);
-addEventListener('online',()=>{loadFailed=false;load();});
+addEventListener('online',()=>{loadFailed=false;load();initPush();});
 addEventListener('offline',()=>{if(user)setSync(L('离线 · 已存在本机'));});
 setInterval(()=>{if(loaded&&data.taskDate!==todayKey())refresh();showReminder();},30000);
 
