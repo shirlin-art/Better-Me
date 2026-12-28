@@ -39,7 +39,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.75}
 input[type=range]{width:100%;accent-color:var(--accent)}
 form label:not(.check,.file,.contrib,.slider){display:block;font-size:13px;color:var(--muted);margin:12px 0}
 form label>input,form label>select,form label>textarea{color:var(--ink);margin-top:5px;font-size:15px}
-.slider{display:grid;grid-template-columns:40px 1fr;align-items:center;gap:10px;font-size:13px;color:var(--muted);margin:8px 0}
+.slider{display:grid;grid-template-columns:minmax(40px,auto) 1fr;align-items:center;gap:10px;font-size:13px;color:var(--muted);margin:8px 0}
 .file{cursor:pointer}.file input{position:absolute;opacity:0;width:1px;height:1px}.file:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .two,.three{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:end}.three{grid-template-columns:1.4fr 1fr 1fr}
 
@@ -75,7 +75,7 @@ form label>input,form label>select,form label>textarea{color:var(--ink);margin-t
 .check input:checked{background:var(--accent)}.check input:checked::after{content:'';width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .check:has(:checked) b{text-decoration:line-through;color:var(--muted)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-.wish-icon{font-size:24px}.coins{color:var(--accent)}
+.wish-icon{font-size:24px}.coins{color:var(--accent);white-space:nowrap}
 .add-form{margin-top:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.add-options{display:flex;flex-wrap:wrap;gap:8px}.add-options select{flex:1 1 120px;width:auto}.add-form.inline{display:flex}.add-form.inline #nw-cost{max-width:100px}
 .contrib{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);white-space:nowrap}.contrib input{width:76px!important;margin:0!important}
 
@@ -92,7 +92,7 @@ form label>input,form label>select,form label>textarea{color:var(--ink);margin-t
 
 /* Calendar */
 .cal-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:16px;align-items:start}
-.cal-head h3{font:600 21px var(--serif)}
+.cal-head .btns{flex-wrap:nowrap;gap:4px;flex:none}.cal-head h3{font:600 21px var(--serif)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.wd{text-align:center;font-size:13px;color:var(--muted)}
 .day{min-height:86px;border-radius:12px;padding:7px;text-align:left;display:flex;flex-direction:column;gap:4px;background:color-mix(in srgb,var(--accent) var(--h,0%),var(--bg));overflow:hidden}
 .heat-1{--h:12%}.heat-2{--h:22%}.heat-3{--h:32%}.heat-4{--h:42%}
@@ -103,6 +103,15 @@ form label>input,form label>select,form label>textarea{color:var(--ink);margin-t
 .cal-sum{margin-top:14px;font-size:14px;color:var(--muted)}.cal-sum b{color:var(--ink)}
 .day-detail{scroll-margin-top:12px}.day-detail h4:first-of-type{margin-top:6px}
 .log{align-items:flex-start}.tick{color:var(--accent);width:20px;height:20px;margin-top:2px;flex:none}.missed .tick{border:1.5px dashed var(--muted);border-radius:6px;opacity:.6}.missed b{color:var(--muted)}
+
+/* Reminder, gratitude, language */
+.reminder{display:flex;align-items:center;gap:12px;background:var(--accent-soft);border-radius:var(--r);padding:12px 12px 12px 18px;margin-bottom:16px}.reminder span{flex:1;font-weight:500}
+.weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:16px}.weekdays .check{position:relative;min-width:0}.weekdays input{position:absolute;opacity:0}.weekdays span{width:100%;height:42px;display:grid;place-items:center;border-radius:12px;background:var(--soft);font-size:14px}.weekdays :checked+span{background:var(--accent);color:#fff}.weekdays :focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.check small{display:block;line-height:1.5}form+.muted{margin-top:14px}
+.gratitude{margin-top:14px;display:grid;gap:10px}.gratitude>div{display:flex;align-items:center;gap:12px}.gratitude b{font:600 20px var(--serif);color:var(--accent);width:18px;text-align:center}.gratitude .primary{justify-self:start;margin-top:4px}
+.thanks{margin:0;padding-left:20px;font-size:15px}.thanks li{margin:4px 0;overflow-wrap:anywhere}
+.day{position:relative}.day-heart{position:absolute;top:8px;right:7px;color:var(--accent)}.day-heart .icon{width:13px;height:13px;fill:currentColor;display:block}
+.gate select,.head [data-lang]{width:auto}
 
 /* Goals */
 .year-hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:28px;align-items:center;background:var(--hero);border-radius:26px;padding:26px 30px;margin-bottom:22px}
@@ -140,7 +149,7 @@ form label>input,form label>select,form label>textarea{color:var(--ink);margin-t
 .modal{position:relative;background:var(--paper);border-radius:22px;padding:26px;width:min(500px,100%);max-height:calc(100dvh - 32px);overflow-y:auto}.modal h2{padding-right:40px;margin-bottom:6px}.close{position:absolute;top:18px;right:16px}.modal form>.btns:last-of-type{margin-top:18px}
 .steps{padding-left:22px;margin:14px 0}.steps li{margin:8px 0}
 .more-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.more-grid button{display:grid;justify-items:center;gap:6px;padding:16px 4px;border-radius:14px;background:var(--bg);font-size:13px}.more-grid .icon{width:24px;height:24px;color:var(--accent)}
-#toast{position:fixed;left:50%;bottom:calc(28px + var(--safe));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:30;max-width:calc(100vw - 32px)}#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast{position:fixed;width:max-content;left:50%;bottom:calc(28px + var(--safe));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:30;max-width:calc(100vw - 32px)}#toast.show{opacity:1;transform:translate(-50%,0)}
 
 @media(max-width:1100px){.cal-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:850px){
@@ -154,6 +163,7 @@ form label>input,form label>select,form label>textarea{color:var(--ink);margin-t
   .cols{grid-template-columns:minmax(0,1fr);gap:0}.panel{padding:16px}
   .hero>div{padding:22px 0 22px 20px}.hero{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.hero-stats{gap:16px}.hero-stats b{font-size:19px}
   .day{min-height:54px;padding:4px;align-items:center;gap:3px}.day-items{display:none}.day-dots{display:flex}.cal{gap:4px}
+  .day-heart{top:3px;right:3px}.day-heart .icon{width:9px;height:9px}
   .year-hero{grid-template-columns:1fr;gap:14px;padding:20px}.goal-grid{grid-template-columns:minmax(0,1fr)}
   .vision-cover{grid-template-columns:1fr}.vision-cover img{order:-1}.vision-cover>div{padding:22px}
   .stats{grid-template-columns:1fr 1fr}

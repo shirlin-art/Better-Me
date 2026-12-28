@@ -14,10 +14,13 @@ Installed copies pick up new versions the next time they open online.
 - **Daily tasks** reopen each day. One-off tasks leave the list once done. Completed and missed tasks stay visible in the calendar.
 - **Yearly targets** belong to a year and can have a number and unit (e.g. 150 次), or a simple percentage.
 - **个人设置** customises the year, title, motto, theme, first day of the week, target categories and plan types.
+- **Gratitude journal** saves as you type, counts as done at five entries, and appears in the calendar.
+- **Languages:** Chinese, English, Malay. In `app.js`, wrap new text in `L('中文')` and add its translations to `i18n.js`.
+- **Reminders** show inside the app after the chosen time. For an alert while the app is closed, the user adds a repeating event to their phone calendar. There is no push server.
 - Edits made offline are kept on the device and sent when the connection returns.
 
 ## Files
-`index.html`, `style.css`, `app.js` (the app) · `manifest.webmanifest`, `sw.js`, `icons/` (installable app and offline) · `vendor/supabase.js` (supabase-js 2.121.0, MIT) · `schema.sql` (database table and policies)
+`index.html`, `style.css`, `app.js` (the app) · `i18n.js` (English and Malay text) · `manifest.webmanifest`, `sw.js`, `icons/` (installable app and offline) · `vendor/supabase.js` (supabase-js 2.121.0, MIT) · `schema.sql` (database table and policies)
 
 ## Run locally
 `python3 -m http.server` in this folder, then open http://localhost:8000. A service worker needs `localhost` or HTTPS.

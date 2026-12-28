@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=20261227-starter-fix">
+<link rel="stylesheet" href="style.css?v=20261228-languages">
 </head>
 <body class="locked">
 <div class="app-shell">
@@ -26,12 +26,14 @@
   </aside>
   <main class="main">
     <header class="topbar"><div><div class="today" id="today"></div><h1 id="page-title">Better-Me</h1></div></header>
+    <div class="reminder" id="reminder" role="status" hidden></div>
     <section id="content"></section>
   </main>
   <nav class="tabbar" id="tabbar" aria-label="快捷导航"></nav>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=20261227-reminder-prefs-1"></script>
+<script src="i18n.js?v=20261228-languages"></script>
+<script src="app.js?v=20261228-languages"></script>
 </body>
 </html>
