@@ -100,11 +100,17 @@ grant execute on function public.push_public_key(), public.save_push(text, text,
 grant execute on function public.due_reminders(), public.claim_reminders() to service_role;
 
 -- Checks every minute; the function is only called when there is something to send (or its key is still missing).
-select cron.schedule('better-me-reminders', '* * * * *', $$
-  select net.http_post(
-    url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/send-reminders',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-secret', c.secret),
-    body := '{}'::jsonb)
-  from public.push_config c
-  where c.vapid_public is null or exists (select 1 from public.due_reminders())
-$$);
+do $better_me_cron$
+begin
+  if not exists (select 1 from cron.job where jobname = 'better-me-reminders') then
+    perform cron.schedule('better-me-reminders', '* * * * *', $job$
+      select net.http_post(
+        url := 'https://opkwgrwpgrjawukmwmoh.supabase.co/functions/v1/send-reminders',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-secret', c.secret),
+        body := '{}'::jsonb)
+      from public.push_config c
+      where c.vapid_public is null or exists (select 1 from public.due_reminders())
+    $job$);
+  end if;
+end
+$better_me_cron$;
