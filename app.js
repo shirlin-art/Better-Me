@@ -114,8 +114,8 @@ let authChecked=false,loaded=false,loadFailed=false;
 let rolled=false;                            // a new day was started on this copy but not sent yet
 let syncBase=null,dirty=false;               // cloud version this copy came from; whether it has unsent edits
 let calDate=todayKey(),calMonth=monthKey(),goalYear=null,refMonth=monthKey();
-// Public OAuth client ID (not the secret) for "Save to Google Drive". The button stays hidden while it is empty.
-const GOOGLE_CLIENT_ID='';
+// Public OAuth client ID (not the secret) for "Save to Google Drive".
+const GOOGLE_CLIENT_ID='901422048587-l7otnirts0v6jef3eccbh8beo7kro7ck.apps.googleusercontent.com';
 const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.file';   // only files this app creates
 // Coming back from Google's Drive permission page: take the answer out of the address before Supabase reads it as a sign-in.
 const driveReturn=(()=>{
