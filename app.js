@@ -117,6 +117,8 @@ let calDate=todayKey(),calMonth=monthKey(),goalYear=null,refMonth=monthKey();
 // An expired or already used e-mail link comes back with an error in the address; read it before Supabase clears it.
 let badLink=/[#?&]error(_code)?=/.test(location.search+location.hash);
 // The same kind of address comes back when a Google sign-in is cancelled or fails.
+const badLinkText=k=>new URLSearchParams(location.hash.slice(1)).get(k)||new URLSearchParams(location.search).get(k)||'';
+const linkError=badLinkText('error'),linkReason=badLinkText('error_description').slice(0,200);
 const fromGoogle=sessionStorage.getItem('better-me-google')==='1';sessionStorage.removeItem('better-me-google');
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 
@@ -819,7 +821,7 @@ if(!navigator.onLine&&storedUser())setUser(storedUser());else render();
 // Deferred: Supabase must not be called from inside its own auth callback.
 sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigator.onLine&&event!=='SIGNED_OUT'&&user)return;setUser(session?.user||null);if(event==='PASSWORD_RECOVERY')passwordRecoveryModal();
   // Shown after setUser(), which closes any open dialog.
-  if(badLink&&fromGoogle){badLink=false;if(!user){authModal();document.querySelector('#auth-message').textContent=L('Google 登录没有完成，请再试一次。');}}
+  if(badLink&&fromGoogle){badLink=false;if(!user){authModal();document.querySelector('#auth-message').textContent=L('Google 登录没有完成，请再试一次。')+(linkReason&&linkError!=='access_denied'?` (${linkReason})`:'');}}
   if(badLink){badLink=false;openModal(`<h2>${L('这个链接已经失效')}</h2><p>${L('邮件里的链接只能用一次，而且有时间限制。请回到登录窗口，重新发送一封。')}</p>`);}
 },0));
 // A phone can keep the app open in the background for days: look for a new version when it is brought back,
