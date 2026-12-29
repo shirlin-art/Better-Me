@@ -16,7 +16,7 @@ Installed copies pick up new versions the next time they open online.
 - **个人设置** customises the year, title, motto, theme, first day of the week, target categories and plan types.
 - **Gratitude journal** saves as you type, counts as done at five entries, and appears in the calendar.
 - **Languages:** Chinese, English, Malay. In `app.js`, wrap new text in `L('中文')` and add its translations to `i18n.js`.
-- **Backup**: Settings can save everything except photos to a file, and restore it into the same account.
+- **Backup**: Settings can save everything except photos to the user's own Google Drive, and restore it into the same account. The current data is saved there before each restore.
 - **Reminders** show inside the app with a chime. Once the server part below is set up, each device can also turn on notifications that arrive while the app is closed.
 - Edits made offline are kept on the device and sent when the connection returns.
 

@@ -1,5 +1,5 @@
 /* Better-Me service worker: network first, so new versions show up at once; cache is the offline fallback. */
-const CACHE='better-me-v9';
+const CACHE='better-me-v10';
 const SHELL=['./','style.css','app.js','i18n.js','vendor/supabase.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png'];
 
 self.addEventListener('install',e=>{

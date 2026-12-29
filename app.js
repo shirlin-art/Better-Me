@@ -415,20 +415,12 @@ const VIEWS={
       <h4>${L('主题颜色')}</h4><div class="themes">${Object.entries(THEMES).map(([k,[n,bg,ac]])=>`<button data-act="theme" data-k="${k}" aria-pressed="${s.theme===k}"><i style="background:linear-gradient(135deg,${bg} 50%,${ac} 50%)"></i>${L(n)}</button>`).join('')}</div></section>
       <section class="panel"><div class="head"><h3>${L('语言')}</h3>${langSelect()}</div><p class="muted">${L('会翻译整个界面，你自己写的内容保持原样。')}</p></section>
       ${reminderPanel()}
-      <section class="panel"><div class="head"><h3>${L('资料备份')}</h3></div><p class="muted">${L('把任务、目标、日历、日记和设置存成一个文件。照片不包含在内，请另外保存原图。')}</p><div class="btns" style="margin-top:12px"><button class="primary" data-act="backup">${L('下载备份')}</button><label class="secondary file">${L('从备份恢复')}<input type="file" accept=".json,application/json" data-restore></label></div>${GOOGLE_CLIENT_ID?`<button class="google" data-act="drive-backup">${L('存到 Google Drive')}</button><button class="google" data-act="drive-restore">${L('从 Google Drive 恢复')}</button><p class="muted">${s.driveBackupAt?L('上次存到 Google Drive：{0}',fmt(s.driveBackupAt,{year:'numeric',month:'long',day:'numeric'})):L('Better-Me 只看得到它自己存的备份，看不到你 Drive 里的其他文件。')}</p>`:''}</section>
+      <section class="panel"><div class="head"><h3>${L('资料备份')}</h3></div><p class="muted">${L('把任务、目标、日历、日记和设置存到你自己的 Google Drive。照片不包含在内，请另外保存原图。')}</p><button class="google" data-act="drive-backup">${L('存到 Google Drive')}</button><button class="google" data-act="drive-restore">${L('从 Google Drive 恢复')}</button><p class="muted">${s.driveBackupAt?L('上次存到 Google Drive：{0}',fmt(s.driveBackupAt,{year:'numeric',month:'long',day:'numeric'})):L('Better-Me 只看得到它自己存的备份，看不到你 Drive 里的其他文件。')}</p></section>
       ${chipEditor('goalTypes',L('年度目标分类'),L('例如：副业'))}${chipEditor('planTypes',L('日历计划类型'),L('例如：带孩子'))}</div></div>`;
   }
 };
-/* ---------- Backup file ---------- */
+/* ---------- Backup in the user's own Google Drive ---------- */
 const backupBody=()=>JSON.stringify({app:'better-me',owner:user.id,savedAt:new Date().toISOString(),payload:data},null,1),backupName=()=>`better-me-${todayKey()}.json`;
-async function downloadBackup(){
-  const body=backupBody(),name=backupName();
-  const file=new File([body],name,{type:'application/json'});
-  // An installed iPhone app has no download list, so use the share sheet ("Save to Files") there.
-  if(isIOS()&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')toast(L('没能保存备份：{0}',e.message));}return;}
-  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-  toast(L('备份已下载，请放在安全的地方。'));
-}
 // Asks Google each time instead of keeping a key to the user's Drive.
 function openDrive(mode){
   if(!navigator.onLine){toast(L('需要联网才能使用 Google Drive。'));return;}
@@ -454,39 +446,42 @@ async function driveRestore(uid,request,api){
   try{
     // Google only lists files this app saved, so nothing else in the Drive can appear here.
     const {files}=await api('drive/v3/files?pageSize=30&orderBy=name%20desc&fields=files(id,name)&q='+encodeURIComponent("name contains 'better-me-' and mimeType='application/json' and trashed=false"));
-    const found=files.map(f=>({id:f.id,day:/^better-me-(\d{4}-\d\d-\d\d)\.json$/.exec(f.name)?.[1]})).filter(f=>f.day);
+    const found=files.map(f=>({id:f.id,m:/^better-me-(\d{4}-\d\d-\d\d)(?:-(\d\d)(\d\d)\d\d)?\.json$/.exec(f.name)})).filter(f=>f.m);
     if(user?.id!==uid)return;
     if(!found.length){toast(L('这个 Google Drive 里没有 Better-Me 的备份。'));return;}
-    const m=openModal(`<h2>${L('从 Google Drive 恢复')}</h2><p class="muted">${L('选择要恢复到哪一天。恢复前会再问你一次。')}</p><div class="backups">${found.map((f,i)=>`<button type="button" class="secondary" data-i="${i}">${fmt(f.day,{year:'numeric',month:'long',day:'numeric'})}</button>`).join('')}</div>`);
+    const m=openModal(`<h2>${L('从 Google Drive 恢复')}</h2><p class="muted">${L('选择要恢复到哪一天。恢复前会再问你一次。')}</p><div class="backups">${found.map((f,i)=>`<button type="button" class="secondary" data-i="${i}">${fmt(f.m[1],{year:'numeric',month:'long',day:'numeric'})}${f.m[2]?`<small>${L('恢复前自动保存 · {0}',f.m[2]+':'+f.m[3])}</small>`:''}</button>`).join('')}</div>`);
     m.querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',async()=>{
       b.disabled=true;
-      try{const text=await (await request('drive/v3/files/'+encodeURIComponent(found[b.dataset.i].id)+'?alt=media')).text();if(user?.id===uid&&await restoreBackup({text:async()=>text}))m.close();}
+      try{const text=await (await request('drive/v3/files/'+encodeURIComponent(found[b.dataset.i].id)+'?alt=media')).text();if(user?.id===uid&&await restoreBackup(text,()=>{const d=new Date();return putInDrive(api,`better-me-${todayKey()}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`,backupBody());}))m.close();}
       catch(e){console.error(e);toast(L('没能读取 Google Drive：{0}',e.message));}
       b.disabled=false;
     }));
   }catch(e){console.error(e);toast(L('没能读取 Google Drive：{0}',e.message));}
 }
+// Creates the file in the Better-Me folder, or updates the one with the same name.
+async function putInDrive(api,name,body){
+  const json={'Content-Type':'application/json'},type='application/vnd.google-apps.folder',find=async q=>(await api('drive/v3/files?fields=files(id)&q='+encodeURIComponent(q+' and trashed=false'))).files[0]?.id;
+  const folder=await find(`name='Better-Me' and mimeType='${type}'`)||(await api('drive/v3/files?fields=id',{method:'POST',headers:json,body:JSON.stringify({name:'Better-Me',mimeType:type})})).id;
+  const file=await find(`name='${name}' and '${folder}' in parents`)||(await api('drive/v3/files?fields=id',{method:'POST',headers:json,body:JSON.stringify({name,parents:[folder],mimeType:'application/json'})})).id;
+  await api('upload/drive/v3/files/'+file+'?uploadType=media&fields=id',{method:'PATCH',headers:json,body});
+}
 async function driveSave(uid,api){
   toast(L('正在存到 Google Drive…'));
-  const json={'Content-Type':'application/json'},find=async q=>(await api('drive/v3/files?fields=files(id)&q='+encodeURIComponent(q+' and trashed=false'))).files[0]?.id;
   try{
-    const name=backupName(),body=backupBody(),type='application/vnd.google-apps.folder';
-    const folder=await find(`name='Better-Me' and mimeType='${type}'`)||(await api('drive/v3/files?fields=id',{method:'POST',headers:json,body:JSON.stringify({name:'Better-Me',mimeType:type})})).id;
-    // One file a day: a second backup on the same day updates it.
-    let file=await find(`name='${name}' and '${folder}' in parents`);
-    if(!file)file=(await api('drive/v3/files?fields=id',{method:'POST',headers:json,body:JSON.stringify({name,parents:[folder],mimeType:'application/json'})})).id;
-    await api('upload/drive/v3/files/'+file+'?uploadType=media&fields=id',{method:'PATCH',headers:json,body});
+    await putInDrive(api,backupName(),backupBody());   // one file a day
     if(user?.id!==uid)return;
     data.settings.driveBackupAt=todayKey();save();if(!isBusy())render();toast(L('已存到 Google Drive 的 Better-Me 文件夹。'));
   }catch(e){console.error(e);toast(L('没能存到 Google Drive：{0}',e.message));}
 }
-async function restoreBackup(file){
-  const uid=user?.id;let b=null;try{b=JSON.parse(await file.text());}catch(e){}
-  if(!uid||user?.id!==uid)return;
+// keepCurrent() stores today's data first, so a wrong choice can be undone; if it fails, nothing is replaced.
+async function restoreBackup(text,keepCurrent){
+  const uid=user?.id;let b=null;try{b=JSON.parse(text);}catch(e){}
+  if(!uid)return;
   const p=b?.payload;
   if(b?.app!=='better-me'||!p||typeof p!=='object'||!p.settings||!Array.isArray(p.tasks)||!Array.isArray(p.goals)){toast(L('这不是 Better-Me 的备份文件。'));return;}
   if(b.owner!==uid){toast(L('这个备份属于另一个账号，不能恢复到这里。'));return;}
-  if(!confirm(L('用 {0} 的备份替换现在的资料？\n\n备份里有 {1} 个任务、{2} 个目标。备份之后写的内容会消失，建议先下载一份现在的备份。',fmt(dateKey(new Date(b.savedAt)),{year:'numeric',month:'long',day:'numeric'}),p.tasks.length,p.goals.length)))return;
+  if(!confirm(L('用 {0} 的备份替换现在的资料？\n\n备份里有 {1} 个任务、{2} 个目标。现在的资料会先自动存一份到 Google Drive。',fmt(dateKey(new Date(b.savedAt)),{year:'numeric',month:'long',day:'numeric'}),p.tasks.length,p.goals.length)))return;
+  await keepCurrent();if(user?.id!==uid)return;
   data=normalize(p);goalYear=null;startDay();await save();render();toast(dirty?L('已恢复到这台设备，联网后会同步。'):L('已从备份恢复。'));return true;
 }
 
@@ -800,7 +795,7 @@ const ACTIONS={
   'open-ref'(b){refMonth=b.dataset.k;render();$('ref-text').scrollIntoView({behavior:'smooth',block:'center'});},
   'hide-reminder'(){localStorage.setItem(remindedKey(),todayKey());showReminder();},
   'add-gratitude'(){const box=$('gratitude-rows');box.insertAdjacentHTML('beforeend',gratitudeRow(box.children.length,''));box.lastElementChild.querySelector('input').focus();},
-  async backup(){await downloadBackup();},'drive-backup'(){openDrive('save');},'drive-restore'(){openDrive('restore');},
+  'drive-backup'(){openDrive('save');},'drive-restore'(){openDrive('restore');},
   async 'enable-push'(){await enablePush();},
   async 'test-reminder'(){chime();if(pushState()==='on'){const reg=await navigator.serviceWorker.ready;await reg.showNotification('Better-Me',{body:L('提醒会像这样出现。'),icon:'icons/icon-192.png',tag:'better-me-test'});}else toast(L('提醒会像这样出现。'));},
   theme(b){data.settings.theme=b.dataset.k;commit();},
@@ -845,7 +840,6 @@ document.addEventListener('submit',e=>{const f=e.target.closest('[data-form]');i
 document.addEventListener('input',e=>{const k=e.target.dataset.avatar;if(k){data.profile[k]=Number(e.target.value);document.querySelectorAll('.avatar img').forEach(i=>i.style.cssText=avatarCrop());}});
 document.addEventListener('change',async e=>{
   const el=e.target,d=el.dataset;
-  if(d.restore!==undefined){const f=el.files[0];el.value='';if(f)await restoreBackup(f);return;}
   if(d.lang!==undefined){
     deviceLang=el.value;localStorage.setItem('better-me-lang',el.value);
     if(!loaded)render();else if(data.settings.onboarded){data.settings.language=el.value;commit();}
