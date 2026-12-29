@@ -33,6 +33,8 @@ Until both are done, the app simply hides the notification option. There are no 
 
 The app shows the Google button only while the provider is on.
 
+**Save to Google Drive** uses the same client: enable the Google Drive API in the project, add the app's address to the client's redirect URIs, and put the public client ID in `GOOGLE_CLIENT_ID` in `app.js`.
+
 ## Files
 `index.html`, `style.css`, `app.js` (the app) · `i18n.js` (English and Malay text) · `manifest.webmanifest`, `sw.js`, `icons/` (installable app and offline) · `vendor/supabase.js` (supabase-js 2.121.0, MIT) · `schema.sql` (database table and policies)
 

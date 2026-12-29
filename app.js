@@ -114,6 +114,17 @@ let authChecked=false,loaded=false,loadFailed=false;
 let rolled=false;                            // a new day was started on this copy but not sent yet
 let syncBase=null,dirty=false;               // cloud version this copy came from; whether it has unsent edits
 let calDate=todayKey(),calMonth=monthKey(),goalYear=null,refMonth=monthKey();
+// Public OAuth client ID (not the secret) for "Save to Google Drive". The button stays hidden while it is empty.
+const GOOGLE_CLIENT_ID='';
+const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.file';   // only files this app creates
+// Coming back from Google's Drive permission page: take the answer out of the address before Supabase reads it as a sign-in.
+const driveReturn=(()=>{
+  const h=new URLSearchParams(location.hash.slice(1)),state=h.get('state')||'';if(!state.startsWith('drive-'))return null;
+  let want=null;try{want=JSON.parse(sessionStorage.getItem('better-me-drive'));}catch(e){}
+  sessionStorage.removeItem('better-me-drive');history.replaceState(null,'',location.pathname+'#settings');
+  if(!want||want.state!==state)return {error:'state'};
+  return {uid:want.uid,error:h.get('error')||(h.get('access_token')&&(h.get('scope')||'').split(' ').includes(DRIVE_SCOPE)?'':'access_denied'),token:h.get('access_token')};
+})();
 // An expired or already used e-mail link comes back with an error in the address; read it before Supabase clears it.
 let badLink=/[#?&]error(_code)?=/.test(location.search+location.hash);
 // The same kind of address comes back when a Google sign-in is cancelled or fails.
@@ -404,18 +415,49 @@ const VIEWS={
       <h4>${L('主题颜色')}</h4><div class="themes">${Object.entries(THEMES).map(([k,[n,bg,ac]])=>`<button data-act="theme" data-k="${k}" aria-pressed="${s.theme===k}"><i style="background:linear-gradient(135deg,${bg} 50%,${ac} 50%)"></i>${L(n)}</button>`).join('')}</div></section>
       <section class="panel"><div class="head"><h3>${L('语言')}</h3>${langSelect()}</div><p class="muted">${L('会翻译整个界面，你自己写的内容保持原样。')}</p></section>
       ${reminderPanel()}
-      <section class="panel"><div class="head"><h3>${L('资料备份')}</h3></div><p class="muted">${L('把任务、目标、日历、日记和设置存成一个文件。照片不包含在内，请另外保存原图。')}</p><div class="btns" style="margin-top:12px"><button class="primary" data-act="backup">${L('下载备份')}</button><label class="secondary file">${L('从备份恢复')}<input type="file" accept=".json,application/json" data-restore></label></div></section>
+      <section class="panel"><div class="head"><h3>${L('资料备份')}</h3></div><p class="muted">${L('把任务、目标、日历、日记和设置存成一个文件。照片不包含在内，请另外保存原图。')}</p><div class="btns" style="margin-top:12px"><button class="primary" data-act="backup">${L('下载备份')}</button><label class="secondary file">${L('从备份恢复')}<input type="file" accept=".json,application/json" data-restore></label></div>${GOOGLE_CLIENT_ID?`<button class="google" data-act="drive-backup">${L('存到 Google Drive')}</button><p class="muted">${s.driveBackupAt?L('上次存到 Google Drive：{0}',fmt(s.driveBackupAt,{year:'numeric',month:'long',day:'numeric'})):L('Better-Me 只看得到它自己存的备份，看不到你 Drive 里的其他文件。')}</p>`:''}</section>
       ${chipEditor('goalTypes',L('年度目标分类'),L('例如：副业'))}${chipEditor('planTypes',L('日历计划类型'),L('例如：带孩子'))}</div></div>`;
   }
 };
 /* ---------- Backup file ---------- */
+const backupBody=()=>JSON.stringify({app:'better-me',owner:user.id,savedAt:new Date().toISOString(),payload:data},null,1),backupName=()=>`better-me-${todayKey()}.json`;
 async function downloadBackup(){
-  const body=JSON.stringify({app:'better-me',owner:user.id,savedAt:new Date().toISOString(),payload:data},null,1),name=`better-me-${todayKey()}.json`;
+  const body=backupBody(),name=backupName();
   const file=new File([body],name,{type:'application/json'});
   // An installed iPhone app has no download list, so use the share sheet ("Save to Files") there.
   if(isIOS()&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')toast(L('没能保存备份：{0}',e.message));}return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   toast(L('备份已下载，请放在安全的地方。'));
+}
+// Asks Google each time instead of keeping a key to the user's Drive.
+function driveBackup(){
+  if(!navigator.onLine){toast(L('需要联网才能存到 Google Drive。'));return;}
+  const state='drive-'+crypto.randomUUID();sessionStorage.setItem('better-me-drive',JSON.stringify({state,uid:user.id}));
+  const q=new URLSearchParams({client_id:GOOGLE_CLIENT_ID,redirect_uri:location.origin+location.pathname,response_type:'token',scope:DRIVE_SCOPE,state});
+  if(user.app_metadata?.providers?.includes('google'))q.set('login_hint',user.email);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+q);
+}
+async function finishDriveBackup(){
+  const {uid,token,error}=driveReturn;
+  if(error){toast(L('没有存到 Google Drive，请再试一次。'));return;}
+  for(let i=0;i<100&&!(loaded&&!pushing&&user?.id===uid);i++)await new Promise(r=>setTimeout(r,200));
+  if(!loaded||user?.id!==uid){toast(L('没有存到 Google Drive，请再试一次。'));return;}
+  toast(L('正在存到 Google Drive…'));
+  const api=async(path,init={})=>{
+    const res=await fetch('https://www.googleapis.com/'+path,{...init,headers:{Authorization:'Bearer '+token,...init.headers}});
+    if(!res.ok)throw new Error((await res.json().catch(()=>null))?.error?.message||'HTTP '+res.status);return res.json();
+  };
+  const json={'Content-Type':'application/json'},find=async q=>(await api('drive/v3/files?fields=files(id)&q='+encodeURIComponent(q+' and trashed=false'))).files[0]?.id;
+  try{
+    const name=backupName(),body=backupBody(),type='application/vnd.google-apps.folder';
+    const folder=await find(`name='Better-Me' and mimeType='${type}'`)||(await api('drive/v3/files?fields=id',{method:'POST',headers:json,body:JSON.stringify({name:'Better-Me',mimeType:type})})).id;
+    // One file a day: a second backup on the same day updates it.
+    let file=await find(`name='${name}' and '${folder}' in parents`);
+    if(!file)file=(await api('drive/v3/files?fields=id',{method:'POST',headers:json,body:JSON.stringify({name,parents:[folder],mimeType:'application/json'})})).id;
+    await api('upload/drive/v3/files/'+file+'?uploadType=media&fields=id',{method:'PATCH',headers:json,body});
+    if(user?.id!==uid)return;
+    data.settings.driveBackupAt=todayKey();save();if(!isBusy())render();toast(L('已存到 Google Drive 的 Better-Me 文件夹。'));
+  }catch(e){console.error(e);toast(L('没能存到 Google Drive：{0}',e.message));}
 }
 async function restoreBackup(file){
   const uid=user?.id;let b=null;try{b=JSON.parse(await file.text());}catch(e){}
@@ -737,7 +779,7 @@ const ACTIONS={
   'open-ref'(b){refMonth=b.dataset.k;render();$('ref-text').scrollIntoView({behavior:'smooth',block:'center'});},
   'hide-reminder'(){localStorage.setItem(remindedKey(),todayKey());showReminder();},
   'add-gratitude'(){const box=$('gratitude-rows');box.insertAdjacentHTML('beforeend',gratitudeRow(box.children.length,''));box.lastElementChild.querySelector('input').focus();},
-  async backup(){await downloadBackup();},
+  async backup(){await downloadBackup();},'drive-backup'(){driveBackup();},
   async 'enable-push'(){await enablePush();},
   async 'test-reminder'(){chime();if(pushState()==='on'){const reg=await navigator.serviceWorker.ready;await reg.showNotification('Better-Me',{body:L('提醒会像这样出现。'),icon:'icons/icon-192.png',tag:'better-me-test'});}else toast(L('提醒会像这样出现。'));},
   theme(b){data.settings.theme=b.dataset.k;commit();},
@@ -824,6 +866,7 @@ sb.auth.onAuthStateChange((event,session)=>setTimeout(()=>{if(!session&&!navigat
   if(badLink&&fromGoogle){badLink=false;if(!user){authModal();document.querySelector('#auth-message').textContent=L('Google 登录没有完成，请再试一次。')+(linkReason&&linkError!=='access_denied'?` (${linkReason})`:'');}}
   if(badLink){badLink=false;openModal(`<h2>${L('这个链接已经失效')}</h2><p>${L('邮件里的链接只能用一次，而且有时间限制。请回到登录窗口，重新发送一封。')}</p>`);}
 },0));
+if(driveReturn)finishDriveBackup();
 // A phone can keep the app open in the background for days: look for a new version when it is brought back,
 // and reload into it only when nothing is being typed or still waiting to be sent.
 if('serviceWorker' in navigator){
